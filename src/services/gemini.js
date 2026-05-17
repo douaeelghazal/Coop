@@ -23,18 +23,22 @@ Rules:
 - Descriptions must highlight rural/artisanal Moroccan origin; warm, professional tone
 - Suggested price in Moroccan Dirhams (DH) — reflect fair trade value
 - If audio present, transcribe Darija into Arabic script; also provide French translation
-- Category must be exactly one of: Miel, Argan, Herbes, Artisanat, Céréales, Cosmétique
+- Category must be exactly one of: Miel, Argan, Herbes, Céréales, Artisanat, Cosmétique, Textile, Amlou
 - region must be exactly one of: Haut Atlas, Souss, Rif, Moyen Atlas, Marrakech, Draa
 
 Return ONLY valid JSON — no markdown, no code blocks, no explanation outside the JSON:
 {
-  "productName": "string",
+  "productName": "string (French name, 2-5 words)",
+  "titreAR": "string (Arabic name, max 8 words)",
   "category": "string",
   "darijaTranscript": "string (Arabic script, empty string if no audio)",
   "darijaTranslation": "string (French translation, empty string if no audio)",
-  "descriptionFR": "string (2-3 sentences)",
+  "descriptionFR": "string (2-3 sentences, warm poetic tone)",
   "descriptionAR": "string (2-3 sentences, Modern Standard Arabic)",
   "descriptionEN": "string (2-3 sentences)",
+  "pointsForts": ["selling point 1 in French", "selling point 2 in French", "selling point 3 in French"],
+  "appelAction": "string (call to action in French, max 15 words)",
+  "hashtags": ["#tag1", "#tag2", "#tag3", "#tag4", "#tag5"],
   "suggestedPrice": 0,
   "priceUnit": "pot|kg|litre|pièce|sachet|flacon",
   "priceReasoning": "string (1 sentence in French)",
@@ -45,17 +49,42 @@ Return ONLY valid JSON — no markdown, no code blocks, no explanation outside t
 // ── Mock data (used when API key is absent) ──────────────────────────────────
 export const MOCK_RESULT = {
   productName: 'Miel de Thym Sauvage',
+  titreAR: 'عسل الزعتر البري',
   category: 'Miel',
   darijaTranscript: 'هذا عسل الزعتر البري، خالص من الجبل، كيلو واحد',
   darijaTranslation: 'C\'est du miel de thym sauvage, pur, de la montagne, un kilo',
   descriptionFR: 'Un miel d\'exception récolté à la main dans les ruchers sauvages des montagnes du Rif. Sa texture cristalline et son arôme herbacé intense témoignent d\'une qualité artisanale sans compromis, certifiée sans additifs.',
   descriptionAR: 'عسل استثنائي يُجمع يدويًا من خلايا النحل البرية في جبال الريف. قوامه الكريستالي وعطره العشبي المكثف يشهدان على جودة حرفية أصيلة، خالية من أي مواد مضافة.',
   descriptionEN: 'An exceptional honey hand-harvested from wild hives in the Rif mountains. Its crystalline texture and intense herbal aroma attest to uncompromising artisanal quality — certified additive-free.',
+  pointsForts: [
+    'Récolté à la main dans les ruchers sauvages du Rif',
+    'Pur, sans additifs ni conservateurs, certifié naturel',
+    'Soutient directement les femmes de la coopérative',
+  ],
+  appelAction: "Commandez maintenant et soutenez l'artisanat marocain authentique",
+  hashtags: ['#mieldumaroc', '#artisanatmarocain', '#cooperativefemmes', '#produitsnaturels', '#maroc'],
   suggestedPrice: 140,
   priceUnit: 'kg',
   priceReasoning: 'Prix aligné sur le marché du miel de montagne artisanal au Maroc, valorisant la rareté du thym sauvage et le mode de récolte traditionnel.',
   isOrganic: true,
   region: 'Rif',
+}
+
+// ── Darija transcription (audio only) ────────────────────────────────────────
+export async function transcribeDarija(audioBase64, audioMimeType) {
+  if (!genAI) return null
+  try {
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash-lite' })
+    const cleanAudio = audioBase64.includes(',') ? audioBase64.split(',')[1] : audioBase64
+    const result = await model.generateContent([
+      { text: 'Transcris exactement ce que dit cette personne en Darija marocain (دارجة). Garde les mots français tels quels. Réponds UNIQUEMENT avec la transcription, rien d\'autre.' },
+      { inlineData: { mimeType: audioMimeType, data: cleanAudio } },
+    ])
+    return result.response.text().trim() || null
+  } catch (e) {
+    console.warn('[Tiziri] Darija transcription failed:', e.message)
+    return null
+  }
 }
 
 // ── Core API call ─────────────────────────────────────────────────────────────
@@ -66,7 +95,7 @@ export async function analyzeProduct({ imageBase64, imageMimeType, audioBase64, 
     return MOCK_RESULT
   }
 
-  const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' })
+  const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash-lite' })
 
   const parts = [{ text: SYSTEM_PROMPT }]
 

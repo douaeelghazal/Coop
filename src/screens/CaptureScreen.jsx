@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { X, Camera, Mic, MicOff, Check, ChevronLeft, RefreshCw, Edit2, Sparkles } from 'lucide-react'
-import { analyzeProduct, blobToBase64, sleep, hasRealKey } from '../services/gemini'
-import { transcribeWithWhisper, hasHFToken } from '../services/whisper'
+import { analyzeProduct, transcribeDarija, blobToBase64, sleep, hasRealKey } from '../services/gemini'
+import { enhanceProductImage, canEnhance } from '../services/imageEnhancer'
 import { useLang } from '../contexts/LangContext'
 
 // ── Main controller ───────────────────────────────────────────────────────────
@@ -16,9 +16,11 @@ export default function CaptureScreen({ onClose }) {
   ]
   const PROC_DURATIONS = [1200, 1500, 1800, 900]
 
-  const [step, setStep]           = useState('intro')
-  const [photo, setPhoto]         = useState(null)
-  const [audio, setAudio]         = useState(null)
+  const [step, setStep]             = useState('intro')
+  const [photo, setPhoto]           = useState(null)
+  const [enhancing, setEnhancing]   = useState(false)
+  const [enhancedPhoto, setEnhancedPhoto] = useState(null)
+  const [audio, setAudio]           = useState(null)
   const [isRecording, setIsRecording] = useState(false)
   const [recSeconds, setRecSeconds]   = useState(0)
   const [waveHeights, setWaveHeights] = useState(Array(20).fill(5))
@@ -30,8 +32,9 @@ export default function CaptureScreen({ onClose }) {
   const [procIdx, setProcIdx]     = useState(0)
   const [doneProc, setDoneProc]   = useState([])
   const [aiResult, setAiResult]   = useState(null)
-  const [editName, setEditName]   = useState('')
-  const [price, setPrice]         = useState(150)
+  const [editName, setEditName]       = useState('')
+  const [editCategory, setEditCategory] = useState('')
+  const [price, setPrice]             = useState(150)
   const [descLang, setDescLang]   = useState('FR')
   const [error, setError]         = useState(null)
   const [nameEditing, setNameEditing] = useState(false)
@@ -68,9 +71,21 @@ export default function CaptureScreen({ onClose }) {
     analyserRef.current = null
   }
 
+  const triggerEnhancement = (photoData) => {
+    if (!canEnhance()) return
+    setEnhancing(true)
+    setEnhancedPhoto(null)
+    enhanceProductImage(photoData.base64, photoData.mimeType).then(result => {
+      setEnhancing(false)
+      if (result) setEnhancedPhoto(result)
+    })
+  }
+
   const handleCameraCapture = (photoData) => {
     setPhoto(photoData)
+    setEnhancedPhoto(null)
     setStep('photo-preview')
+    triggerEnhancement(photoData)
   }
 
   const onPhotoChange = (e) => {
@@ -80,8 +95,11 @@ export default function CaptureScreen({ onClose }) {
     const reader = new FileReader()
     reader.onload = (ev) => {
       const dataUrl = ev.target.result
-      setPhoto({ dataUrl, base64: dataUrl.split(',')[1], mimeType: file.type || 'image/jpeg' })
+      const photoData = { dataUrl, base64: dataUrl.split(',')[1], mimeType: file.type || 'image/jpeg' }
+      setPhoto(photoData)
+      setEnhancedPhoto(null)
       setStep('photo-preview')
+      triggerEnhancement(photoData)
     }
     reader.readAsDataURL(file)
   }
@@ -175,15 +193,29 @@ export default function CaptureScreen({ onClose }) {
       recorder.onstop = async () => {
         stopWaveform()
         stream.getTracks().forEach(t => t.stop())
-        await sleep(400)
+        await sleep(300)
         const finalMime = recorder.mimeType || 'audio/webm'
         const blob = new Blob(chunksRef.current, { type: finalMime })
+        audioBlobRef.current = blob
         const base64 = await blobToBase64(blob)
-        const savedTranscript = transcriptRef.current
+        const webSpeechText = transcriptRef.current
         setLiveFinal(''); setLiveInterim('')
         transcriptRef.current = ''; finalAccumRef.current = ''
-        setAudio({ base64, mimeType: finalMime, seconds: recSeconds, transcript: savedTranscript })
+        setAudio({ base64, mimeType: finalMime, seconds: recSeconds, transcript: webSpeechText })
         setStep('voice-done')
+
+        // Auto-transcribe with Gemini (understands Darija natively)
+        if (hasRealKey() && blob.size > 500) {
+          setWhisperLoading(true)
+          setWhisperText('')
+          transcribeDarija(base64, finalMime).then(text => {
+            setWhisperLoading(false)
+            if (text) {
+              setWhisperText(text)
+              setAudio(prev => prev ? { ...prev, transcript: text } : prev)
+            }
+          })
+        }
       }
 
       recorder.start(250)
@@ -239,6 +271,7 @@ export default function CaptureScreen({ onClose }) {
 
       setAiResult(result)
       setEditName(result.productName)
+      setEditCategory(result.category)
       setPrice(result.suggestedPrice)
       await sleep(250)
       setStep('result')
@@ -263,14 +296,14 @@ export default function CaptureScreen({ onClose }) {
 
       {step === 'intro'        && <IntroStep       onCamera={() => setStep('camera')} onFileInput={() => fileInputRef.current?.click()} onClose={onClose} hasKey={hasRealKey()} procSteps={PROC_STEPS} />}
       {step === 'camera'       && <CameraStep      cameraStreamRef={cameraStreamRef} onCapture={handleCameraCapture} onClose={() => setStep('intro')} onFallback={() => { setStep('intro'); setTimeout(() => fileInputRef.current?.click(), 50) }} />}
-      {step === 'photo-preview' && photo && <PhotoPreviewStep photo={photo} onContinue={() => setStep('voice')} onRetake={() => setStep('camera')} />}
+      {step === 'photo-preview' && photo && <PhotoPreviewStep photo={photo} enhancedPhoto={enhancedPhoto} enhancing={enhancing} onContinue={() => { if (enhancedPhoto) setPhoto(enhancedPhoto); setStep('voice') }} onRetake={() => { setEnhancedPhoto(null); setStep('camera') }} />}
       {step === 'voice'        && <VoiceStep       photo={photo} onRecord={startRecording} onBack={() => setStep('photo-preview')} />}
       {step === 'recording'    && <RecordingStep   waveHeights={waveHeights} seconds={recSeconds} onStop={stopRecording} photo={photo} fmtSeconds={fmtSeconds} liveFinal={liveFinal} liveInterim={liveInterim} speechStatus={speechStatus} />}
-      {step === 'voice-done'   && audio && <VoiceDoneStep audio={audio} seconds={audio.seconds} onAnalyze={startAnalysis} onRerecord={() => { setAudio(null); startRecording() }} onBack={() => setStep('voice')} fmtSeconds={fmtSeconds} />}
+      {step === 'voice-done'   && audio && <VoiceDoneStep audio={audio} seconds={audio.seconds} onAnalyze={startAnalysis} onRerecord={() => { setAudio(null); setWhisperText(''); startRecording() }} onBack={() => setStep('voice')} fmtSeconds={fmtSeconds} whisperLoading={whisperLoading} whisperText={whisperText} />}
       {step === 'processing'   && <ProcessingStep  procIdx={procIdx} doneProc={doneProc} photo={photo} procSteps={PROC_STEPS} />}
-      {step === 'result'       && aiResult && <ResultStep aiResult={aiResult} editName={editName} setEditName={setEditName} descLang={descLang} setDescLang={setDescLang} photo={photo} nameEditing={nameEditing} setNameEditing={setNameEditing} onContinue={() => setStep('price')} onBack={() => setStep(audio ? 'voice-done' : photo ? 'photo-preview' : 'intro')} />}
+      {step === 'result'       && aiResult && <ResultStep aiResult={aiResult} editName={editName} setEditName={setEditName} editCategory={editCategory} setEditCategory={setEditCategory} descLang={descLang} setDescLang={setDescLang} photo={photo} nameEditing={nameEditing} setNameEditing={setNameEditing} onContinue={() => setStep('price')} onBack={() => setStep(audio ? 'voice-done' : photo ? 'photo-preview' : 'intro')} />}
       {step === 'price'        && aiResult && <PriceStep   aiResult={aiResult} price={price} setPrice={setPrice} onConfirm={() => setStep('done')} onBack={() => setStep('result')} />}
-      {step === 'done'         && aiResult && <DoneStep     aiResult={aiResult} photo={photo} price={price} editName={editName} onClose={onClose} />}
+      {step === 'done'         && aiResult && <DoneStep     aiResult={aiResult} photo={photo} price={price} editName={editName} editCategory={editCategory} onClose={onClose} />}
     </div>
   )
 }
@@ -513,24 +546,54 @@ function CameraStep({ cameraStreamRef, onCapture, onClose, onFallback }) {
 }
 
 // ── Step: Photo preview ────────────────────────────────────────────────────────
-function PhotoPreviewStep({ photo, onContinue, onRetake }) {
+function PhotoPreviewStep({ photo, enhancedPhoto, enhancing, onContinue, onRetake }) {
   const { t, lang } = useLang()
   const bodyFont = lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Inter', sans-serif"
+  const [showEnhanced, setShowEnhanced] = useState(false)
+  const displayPhoto = showEnhanced && enhancedPhoto ? enhancedPhoto : photo
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
       <div style={{ position: 'relative', height: '52%', minHeight: '260px', flexShrink: 0 }}>
-        <img src={photo.dataUrl} alt="Produit" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+        <img src={displayPhoto.dataUrl} alt="Produit" style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'opacity 400ms ease' }} />
         <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, #0F0D0A 0%, transparent 50%)' }} />
+
+        {/* Enhancement status badge */}
         <div style={{ position: 'absolute', top: '52px', left: '20px' }}>
-          <div style={{ background: 'rgba(76,175,122,0.9)', backdropFilter: 'blur(8px)', borderRadius: 'var(--radius-full)', padding: '6px 14px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Check size={13} color="white" />
-            <span style={{ fontFamily: bodyFont, fontWeight: 600, fontSize: '12px', color: 'white' }}>{t('capture.step1Check')}</span>
-          </div>
+          {enhancing ? (
+            <div style={{ background: 'rgba(232,169,74,0.9)', backdropFilter: 'blur(8px)', borderRadius: 'var(--radius-full)', padding: '6px 14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ width: '10px', height: '10px', borderRadius: '50%', border: '2px solid white', borderTop: '2px solid transparent', animation: 'spin 0.7s linear infinite' }} />
+              <span style={{ fontFamily: bodyFont, fontWeight: 600, fontSize: '12px', color: 'white' }}>
+                ✦ Amélioration IA…
+              </span>
+            </div>
+          ) : enhancedPhoto ? (
+            <div style={{ display: 'flex', gap: '6px' }}>
+              <button onClick={() => setShowEnhanced(false)} style={{ background: showEnhanced ? 'rgba(0,0,0,0.5)' : 'rgba(76,175,122,0.9)', backdropFilter: 'blur(8px)', border: 'none', borderRadius: 'var(--radius-full)', padding: '6px 12px', fontFamily: bodyFont, fontWeight: 600, fontSize: '11px', color: 'white', cursor: 'pointer' }}>
+                Original
+              </button>
+              <button onClick={() => setShowEnhanced(true)} style={{ background: showEnhanced ? 'rgba(212,105,42,0.95)' : 'rgba(0,0,0,0.5)', backdropFilter: 'blur(8px)', border: 'none', borderRadius: 'var(--radius-full)', padding: '6px 12px', fontFamily: bodyFont, fontWeight: 600, fontSize: '11px', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                ✦ IA Enhanced
+              </button>
+            </div>
+          ) : (
+            <div style={{ background: 'rgba(76,175,122,0.9)', backdropFilter: 'blur(8px)', borderRadius: 'var(--radius-full)', padding: '6px 14px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Check size={13} color="white" />
+              <span style={{ fontFamily: bodyFont, fontWeight: 600, fontSize: '12px', color: 'white' }}>{t('capture.step1Check')}</span>
+            </div>
+          )}
         </div>
+
         <button onClick={onRetake} style={{ position: 'absolute', top: '52px', right: '20px', ...iconBtnStyle }}>
           <RefreshCw size={18} color="white" />
         </button>
+
+        {/* Enhanced label overlay */}
+        {showEnhanced && enhancedPhoto && (
+          <div style={{ position: 'absolute', bottom: '16px', left: '50%', transform: 'translateX(-50%)', background: 'rgba(212,105,42,0.85)', backdropFilter: 'blur(8px)', borderRadius: 'var(--radius-full)', padding: '4px 14px', fontFamily: bodyFont, fontSize: '11px', fontWeight: 600, color: 'white', whiteSpace: 'nowrap' }}>
+            ✦ Image améliorée par NVIDIA FLUX — utilisée pour la boutique
+          </div>
+        )}
       </div>
 
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '24px' }}>
@@ -606,7 +669,7 @@ function RecordingStep({ waveHeights, seconds, onStop, photo, fmtSeconds, liveFi
     if (speechStatus?.startsWith('error:not-allowed')) return { text: 'Accès micro refusé pour la transcription', color: '#E05555' }
     if (speechStatus?.startsWith('error:network')) return { text: 'Connexion requise pour la transcription', color: '#E05555' }
     if (speechStatus?.startsWith('error:')) return { text: speechStatus.replace('error:', '⚠ '), color: '#E05555' }
-    if (speechStatus === 'active' && !hasText) return { text: '🎙 Parlez en arabe ou français…', color: 'var(--text-faint)' }
+    if (speechStatus === 'active' && !hasText) return { text: '🎙 Enregistrement en cours — transcription Darija après l\'arrêt', color: 'var(--text-faint)' }
     return null
   }
   const hint = statusHint()
@@ -651,16 +714,19 @@ function RecordingStep({ waveHeights, seconds, onStop, photo, fmtSeconds, liveFi
 }
 
 // ── Step: Voice done ──────────────────────────────────────────────────────────
-function VoiceDoneStep({ audio, seconds, onAnalyze, onRerecord, onBack, fmtSeconds }) {
+function VoiceDoneStep({ audio, seconds, onAnalyze, onRerecord, onBack, fmtSeconds, whisperLoading, whisperText }) {
   const { t, lang } = useLang()
   const bodyFont = lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Inter', sans-serif"
   const WAVE = [6, 10, 14, 8, 18, 12, 20, 8, 16, 6, 14, 18, 10, 12, 6, 20, 14, 8, 6, 16]
+  const transcript = whisperText || audio.transcript
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
       <TopBar onBack={onBack} title={t('capture.vocalNote')} />
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
-        <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-xl)', padding: '20px 24px', width: '100%', maxWidth: '340px', display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '32px' }}>
+
+        {/* Audio waveform card */}
+        <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-xl)', padding: '20px 24px', width: '100%', maxWidth: '340px', display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '20px' }}>
           <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: 'var(--accent-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <Mic size={22} color="white" />
           </div>
@@ -674,20 +740,35 @@ function VoiceDoneStep({ audio, seconds, onAnalyze, onRerecord, onBack, fmtSecon
           </div>
         </div>
 
-        {audio.transcript ? (
-          <div style={{ width: '100%', maxWidth: '340px', background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-lg)', padding: '14px 16px', marginBottom: '20px' }}>
-            <div style={{ fontFamily: bodyFont, fontWeight: 500, fontSize: '11px', color: 'var(--accent-secondary)', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: '8px' }}>
-              {t('capture.darijaTranscript')}
+        {/* Whisper transcription — loading or result */}
+        <div style={{ width: '100%', maxWidth: '340px', background: 'var(--bg-card)', border: `1px solid ${transcript ? 'rgba(212,105,42,0.35)' : 'var(--border-subtle)'}`, borderRadius: 'var(--radius-lg)', padding: '14px 16px', marginBottom: '24px', minHeight: '72px', display: 'flex', flexDirection: 'column', justifyContent: 'center', transition: 'border-color 400ms ease' }}>
+          {whisperLoading && !transcript && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ display: 'flex', gap: '4px' }}>
+                {[0,1,2].map(d => (
+                  <div key={d} style={{ width: '5px', height: '5px', borderRadius: '50%', background: 'var(--accent-secondary)', animation: `dotPulse 1.2s ease ${d * 0.2}s infinite` }} />
+                ))}
+              </div>
+              <span style={{ fontFamily: bodyFont, fontSize: '12px', color: 'var(--accent-secondary)' }}>
+                Gemini transcrit votre Darija…
+              </span>
             </div>
-            <p dir="rtl" style={{ fontFamily: "'Noto Sans Arabic', sans-serif", fontWeight: 400, fontSize: '14px', color: 'var(--text-primary)', textAlign: 'right', lineHeight: 1.6, margin: 0 }}>
-              {audio.transcript}
+          )}
+          {transcript ? (
+            <>
+              <div style={{ fontFamily: bodyFont, fontWeight: 600, fontSize: '10px', color: 'var(--accent-secondary)', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: '8px' }}>
+                {t('capture.darijaTranscript')}
+              </div>
+              <p dir="rtl" style={{ fontFamily: "'Noto Sans Arabic', sans-serif", fontWeight: 400, fontSize: '15px', color: 'var(--text-primary)', textAlign: 'right', lineHeight: 1.6, margin: 0 }}>
+                {transcript}
+              </p>
+            </>
+          ) : !whisperLoading ? (
+            <p style={{ fontFamily: bodyFont, fontSize: '13px', color: 'var(--text-faint)', textAlign: 'center', margin: 0 }}>
+              {t('capture.analyzeDesc')}
             </p>
-          </div>
-        ) : (
-          <p style={{ fontFamily: bodyFont, fontWeight: 400, fontSize: '14px', color: 'var(--text-secondary)', textAlign: 'center', lineHeight: 1.7, marginBottom: '32px' }}>
-            {t('capture.analyzeDesc')}
-          </p>
-        )}
+          ) : null}
+        </div>
 
         <button onClick={onAnalyze} style={{ ...btnPrimary, marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '10px' }}>
           <Sparkles size={18} />
@@ -748,11 +829,16 @@ function ProcessingStep({ procIdx, doneProc, photo, procSteps }) {
   )
 }
 
+const CATEGORIES = ['Miel', 'Argan', 'Herbes', 'Céréales', 'Artisanat', 'Cosmétique', 'Textile', 'Amlou']
+
+const CAT_EMOJI = { Miel: '🍯', Argan: '🫒', Herbes: '🌿', Céréales: '🌾', Artisanat: '🧺', Cosmétique: '✨', Textile: '🧵', Amlou: '🥜' }
+
 // ── Step: Result ──────────────────────────────────────────────────────────────
-function ResultStep({ aiResult, editName, setEditName, descLang, setDescLang, photo, nameEditing, setNameEditing, onContinue, onBack }) {
+function ResultStep({ aiResult, editName, setEditName, editCategory, setEditCategory, descLang, setDescLang, photo, nameEditing, setNameEditing, onContinue, onBack }) {
   const { t, lang } = useLang()
   const bodyFont = lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Inter', sans-serif"
   const desc = descLang === 'FR' ? aiResult.descriptionFR : descLang === 'AR' ? aiResult.descriptionAR : aiResult.descriptionEN
+  const [pickingCat, setPickingCat] = useState(false)
 
   return (
     <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
@@ -772,6 +858,7 @@ function ResultStep({ aiResult, editName, setEditName, descLang, setDescLang, ph
       )}
 
       <div style={{ padding: '20px 24px 40px' }}>
+        {/* Editable product name */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
           {nameEditing
             ? <input autoFocus value={editName} onChange={e => setEditName(e.target.value)} onBlur={() => setNameEditing(false)}
@@ -783,10 +870,35 @@ function ResultStep({ aiResult, editName, setEditName, descLang, setDescLang, ph
           </button>
         </div>
 
+        {/* Category picker */}
+        <div style={{ marginBottom: '16px' }}>
+          <div style={{ fontFamily: bodyFont, fontWeight: 500, fontSize: '11px', color: 'var(--text-faint)', textTransform: lang === 'ar' ? 'none' : 'uppercase', letterSpacing: lang === 'ar' ? 0 : '0.05em', marginBottom: '8px' }}>
+            {lang === 'ar' ? 'الفئة' : 'Catégorie'} · {lang === 'ar' ? 'اضغط للتغيير' : 'Appuyer pour modifier'}
+          </div>
+          {!pickingCat ? (
+            <button onClick={() => setPickingCat(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'var(--accent-primary)', border: 'none', borderRadius: 'var(--radius-full)', padding: '7px 14px', cursor: 'pointer', fontFamily: bodyFont, fontWeight: 600, fontSize: '13px', color: 'white' }}>
+              <span>{CAT_EMOJI[editCategory] || '📦'}</span>
+              <span>{t(`cat.${editCategory}`) || editCategory}</span>
+              <Edit2 size={11} color="rgba(255,255,255,0.8)" />
+            </button>
+          ) : (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+              {CATEGORIES.map(c => (
+                <button key={c} onClick={() => { setEditCategory(c); setPickingCat(false) }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', background: c === editCategory ? 'var(--accent-primary)' : 'var(--bg-elevated)', border: `1px solid ${c === editCategory ? 'var(--accent-primary)' : 'var(--border-default)'}`, borderRadius: 'var(--radius-full)', padding: '7px 14px', cursor: 'pointer', fontFamily: bodyFont, fontWeight: c === editCategory ? 600 : 400, fontSize: '13px', color: c === editCategory ? 'white' : 'var(--text-secondary)', transition: 'all 150ms ease' }}>
+                  <span>{CAT_EMOJI[c]}</span>
+                  <span>{t(`cat.${c}`) || c}</span>
+                  {c === editCategory && <Check size={11} />}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Region + organic badges */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
-          <span className="badge badge-region">{aiResult.category}</span>
           <span className="badge badge-region">📍 {aiResult.region}</span>
-          {aiResult.isOrganic && <span className="badge badge-bio">Bio</span>}
+          {aiResult.isOrganic && <span className="badge badge-bio">🌿 Bio</span>}
         </div>
 
         <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
@@ -862,34 +974,162 @@ function PriceStep({ aiResult, price, setPrice, onConfirm, onBack }) {
 }
 
 // ── Step: Done ────────────────────────────────────────────────────────────────
-function DoneStep({ aiResult, photo, price, editName, onClose }) {
+function DoneStep({ aiResult, photo, price, editName, editCategory, onClose }) {
   const { t, lang } = useLang()
-  const bodyFont = lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Inter', sans-serif"
+  const bodyFont  = lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Inter', sans-serif"
+  const [igCopied, setIgCopied] = useState(false)
+
+  const pointsForts = aiResult.pointsForts || []
+  const hashtags    = (aiResult.hashtags || []).join(' ')
+  const titreAR     = aiResult.titreAR || ''
+  const appelAction = aiResult.appelAction || ''
+
+  const whatsappText = [
+    `🌿 *${editName}*${titreAR ? ` | ${titreAR}` : ''}`,
+    '',
+    `_${aiResult.descriptionFR}_`,
+    '',
+    ...pointsForts.map(p => `✅ ${p}`),
+    '',
+    `💰 Prix : ${price} DH / ${aiResult.priceUnit || 'unité'}`,
+    appelAction ? `📲 ${appelAction}` : '',
+    '',
+    hashtags,
+  ].filter(l => l !== null).join('\n').trim()
+
+  const igText = [
+    `${editName}${titreAR ? ` | ${titreAR}` : ''}`,
+    '',
+    aiResult.descriptionFR,
+    '',
+    hashtags,
+  ].join('\n').trim()
+
+  const openWhatsApp = () => {
+    window.open(`https://wa.me/?text=${encodeURIComponent(whatsappText)}`, '_blank')
+  }
+
+  const copyInstagram = async () => {
+    try {
+      await navigator.clipboard.writeText(igText)
+      setIgCopied(true)
+      setTimeout(() => setIgCopied(false), 2000)
+    } catch {}
+  }
 
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
-      <div style={{ width: '88px', height: '88px', borderRadius: '50%', background: 'var(--success-muted)', border: '2px solid var(--success)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '24px', animation: 'fadeInUp 400ms ease' }}>
-        <Check size={44} color="var(--success)" strokeWidth={2.5} />
-      </div>
-
-      <h1 style={{ fontFamily: lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Playfair Display', serif", fontWeight: 700, fontSize: '28px', color: 'var(--text-primary)', textAlign: 'center', marginBottom: '8px' }}>
-        {t('capture.done.title')}
-      </h1>
-      <p style={{ fontFamily: bodyFont, fontWeight: 300, fontSize: '14px', color: 'var(--text-muted)', textAlign: 'center', lineHeight: 1.7, marginBottom: '32px' }}>
-        {t('capture.done.desc')}
-      </p>
-
-      <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-lg)', overflow: 'hidden', width: '100%', maxWidth: '300px', marginBottom: '32px', boxShadow: 'var(--shadow-card)' }}>
-        {photo && <img src={photo.dataUrl} alt="" style={{ width: '100%', height: '140px', objectFit: 'cover' }} />}
-        <div style={{ padding: '14px' }}>
-          <div style={{ fontFamily: "'Inter', sans-serif", fontWeight: 600, fontSize: '15px', color: 'var(--text-primary)', marginBottom: '4px' }}>{editName}</div>
-          <div style={{ fontFamily: "'Inter', sans-serif", fontWeight: 700, fontSize: '16px', color: 'var(--accent-secondary)' }}>{price} DH / {aiResult.priceUnit}</div>
+    <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+      {/* Photo header */}
+      <div style={{ position: 'relative', height: '240px', flexShrink: 0 }}>
+        {photo
+          ? <img src={photo.dataUrl} alt="Produit" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+          : <div style={{ width: '100%', height: '100%', background: 'var(--bg-elevated)' }} />
+        }
+        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, #0F0D0A 0%, transparent 55%)' }} />
+        <button onClick={onClose} style={{ position: 'absolute', top: '52px', right: '20px', ...iconBtnStyle }}>
+          <X size={18} color="white" />
+        </button>
+        {/* Category + region badges */}
+        <div style={{ position: 'absolute', bottom: '16px', left: '20px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+          <div style={{ background: 'rgba(76,175,122,0.9)', backdropFilter: 'blur(8px)', borderRadius: 'var(--radius-full)', padding: '5px 14px' }}>
+            <span style={{ fontFamily: bodyFont, fontWeight: 600, fontSize: '12px', color: 'white' }}>
+              {CAT_EMOJI[editCategory] || '📦'} {editCategory || aiResult.category}
+            </span>
+          </div>
+          {aiResult.isOrganic && (
+            <div style={{ background: 'rgba(76,175,122,0.7)', backdropFilter: 'blur(8px)', borderRadius: 'var(--radius-full)', padding: '5px 12px' }}>
+              <span style={{ fontFamily: bodyFont, fontWeight: 600, fontSize: '12px', color: 'white' }}>🌿 Bio</span>
+            </div>
+          )}
         </div>
       </div>
 
-      <button onClick={onClose} style={{ ...btnPrimary, maxWidth: '300px' }}>
-        {t('capture.done.view')}
-      </button>
+      <div style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+        {/* Bilingual titles */}
+        <div>
+          <h1 style={{ fontFamily: "'Playfair Display', serif", fontWeight: 700, fontSize: '24px', color: 'var(--text-primary)', lineHeight: 1.3, marginBottom: titreAR ? '6px' : 0 }}>
+            {editName}
+          </h1>
+          {titreAR && (
+            <p dir="rtl" style={{ fontFamily: "'Noto Sans Arabic', sans-serif", fontWeight: 500, fontSize: '18px', color: 'var(--text-secondary)', textAlign: 'right', margin: 0 }}>
+              {titreAR}
+            </p>
+          )}
+        </div>
+
+        {/* Descriptions */}
+        <p style={{ fontFamily: bodyFont, fontSize: '14px', color: 'var(--text-secondary)', lineHeight: 1.75, margin: 0 }}>
+          {aiResult.descriptionFR}
+        </p>
+        {aiResult.descriptionAR && (
+          <p dir="rtl" style={{ fontFamily: "'Noto Sans Arabic', sans-serif", fontSize: '14px', color: 'var(--text-secondary)', lineHeight: 1.75, textAlign: 'right', margin: 0 }}>
+            {aiResult.descriptionAR}
+          </p>
+        )}
+
+        {/* Points forts */}
+        {pointsForts.length > 0 && (
+          <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-lg)', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {pointsForts.map((p, i) => (
+              <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+                <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: 'var(--success-muted)', border: '1px solid rgba(76,175,122,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: '1px' }}>
+                  <Check size={11} color="var(--success)" />
+                </div>
+                <span style={{ fontFamily: bodyFont, fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.55 }}>{p}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Price */}
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+          <span style={{ fontSize: '20px' }}>💰</span>
+          <span style={{ fontFamily: "'Playfair Display', serif", fontWeight: 700, fontSize: '28px', color: 'var(--accent-secondary)' }}>
+            {price} DH
+          </span>
+          <span style={{ fontFamily: bodyFont, fontSize: '13px', color: 'var(--text-muted)' }}>
+            / {aiResult.priceUnit || 'unité'}
+          </span>
+        </div>
+
+        {/* Call to action */}
+        {appelAction && (
+          <div style={{ background: 'linear-gradient(135deg, rgba(76,175,122,0.12), rgba(76,175,122,0.06))', border: '1px solid rgba(76,175,122,0.25)', borderRadius: 'var(--radius-lg)', padding: '14px 18px', textAlign: 'center' }}>
+            <p style={{ fontFamily: bodyFont, fontWeight: 600, fontSize: '14px', color: 'var(--success)', margin: 0, lineHeight: 1.5 }}>
+              {appelAction}
+            </p>
+          </div>
+        )}
+
+        {/* Hashtags */}
+        {hashtags && (
+          <p style={{ fontFamily: bodyFont, fontSize: '12px', color: 'var(--text-faint)', fontStyle: 'italic', lineHeight: 1.7, margin: 0 }}>
+            {hashtags}
+          </p>
+        )}
+
+        {/* Divider */}
+        <div style={{ height: '1px', background: 'var(--border-subtle)' }} />
+
+        {/* Share section */}
+        <div style={{ fontFamily: bodyFont, fontWeight: 700, fontSize: '11px', color: 'var(--text-muted)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+          Partager
+        </div>
+
+        <button onClick={openWhatsApp} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', width: '100%', padding: '15px', background: '#25D366', border: 'none', borderRadius: 'var(--radius-full)', cursor: 'pointer', fontFamily: bodyFont, fontWeight: 600, fontSize: '14px', color: 'white', boxShadow: '0 4px 12px rgba(37,211,102,0.25)' }}>
+          <span style={{ fontSize: '18px' }}>📱</span>
+          Partager sur WhatsApp
+        </button>
+
+        <button onClick={copyInstagram} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', width: '100%', padding: '15px', background: igCopied ? 'var(--success-muted)' : 'var(--bg-elevated)', border: `1.5px solid ${igCopied ? 'var(--success)' : 'var(--border-default)'}`, borderRadius: 'var(--radius-full)', cursor: 'pointer', fontFamily: bodyFont, fontWeight: 600, fontSize: '14px', color: igCopied ? 'var(--success)' : 'var(--text-primary)', transition: 'all 200ms ease' }}>
+          {igCopied ? <Check size={16} /> : <span style={{ fontSize: '16px' }}>📸</span>}
+          {igCopied ? 'Copié !' : 'Copier caption Instagram'}
+        </button>
+
+        <button onClick={onClose} style={{ ...btnSecondary }}>
+          {t('capture.done.view')}
+        </button>
+      </div>
     </div>
   )
 }

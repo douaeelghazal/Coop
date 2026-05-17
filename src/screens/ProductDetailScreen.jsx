@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { ChevronLeft, Share2, Heart, CheckCircle, Minus, Plus, Star } from 'lucide-react'
+import { ChevronLeft, Share2, Heart, CheckCircle, Minus, Plus, Star, ShoppingCart, Check } from 'lucide-react'
 import { useLang } from '../contexts/LangContext'
+import { useCart } from '../contexts/CartContext'
 
 const LANGS = ['FR', 'AR', 'EN']
 
@@ -29,8 +30,22 @@ const REVIEWS = [
   },
 ]
 
-export default function ProductDetailScreen({ onBack }) {
+const FALLBACK = {
+  id: 0,
+  name: 'Miel de Thym Pur',
+  image: 'https://images.unsplash.com/photo-1587049352846-4a222e784d38?w=800&q=80',
+  coop: 'Coopérative Aït Benhaddou',
+  region: 'Souss · Haut Atlas',
+  price: 150,
+  oldPrice: 180,
+  badge: 'bio',
+  category: 'Miel',
+}
+
+export default function ProductDetailScreen({ product, onBack }) {
   const { t, lang } = useLang()
+  const { addToCart } = useCart()
+  const p = product || FALLBACK
   const arabicFont = "'Noto Sans Arabic', sans-serif"
   const bodyFont = lang === 'ar' ? arabicFont : "'Inter', sans-serif"
   const [descLang, setDescLang] = useState('FR')
@@ -39,11 +54,18 @@ export default function ProductDetailScreen({ onBack }) {
   const [favAnim, setFavAnim] = useState(false)
   const [imgLoaded, setImgLoaded] = useState(false)
   const [avatarLoaded, setAvatarLoaded] = useState(false)
+  const [cartAdded, setCartAdded] = useState(false)
 
   const toggleFav = () => {
     setFavAnim(true)
     setTimeout(() => setFavAnim(false), 300)
-    setFav(p => !p)
+    setFav(prev => !prev)
+  }
+
+  const handleAddCart = () => {
+    addToCart(p, qty)
+    setCartAdded(true)
+    setTimeout(() => setCartAdded(false), 1800)
   }
 
   return (
@@ -56,8 +78,8 @@ export default function ProductDetailScreen({ onBack }) {
         minHeight: '220px',
       }}>
         <img
-          src="https://images.unsplash.com/photo-1587049352846-4a222e784d38?w=800&q=80"
-          alt="Miel de Thym Pur"
+          src={p.image}
+          alt={p.name}
           loading="lazy"
           onLoad={() => setImgLoaded(true)}
           style={{
@@ -149,14 +171,14 @@ export default function ProductDetailScreen({ onBack }) {
                 fontFamily: "'Inter', sans-serif",
                 fontWeight: 600, fontSize: '14px',
                 color: 'var(--text-primary)',
-              }}>Coopérative Aït Benhaddou</span>
+              }}>{p.coop}</span>
               <CheckCircle size={14} color="var(--accent-secondary)" fill="var(--accent-secondary-muted)" />
             </div>
             <div style={{
               fontFamily: "'Inter', sans-serif",
               fontWeight: 400, fontSize: '12px',
               color: 'var(--text-muted)',
-            }}>Région Souss · Haut Atlas</div>
+            }}>📍 {p.region}</div>
           </div>
           <button className="btn-ghost" style={{ fontSize: '13px', flexShrink: 0 }}>
             {t('product.viewShop')}
@@ -169,7 +191,7 @@ export default function ProductDetailScreen({ onBack }) {
           fontWeight: 600, fontSize: '26px',
           color: 'var(--text-primary)', lineHeight: 1.25,
           marginBottom: '12px',
-        }}>Miel de Thym Pur</h1>
+        }}>{p.name}</h1>
 
         {/* Badges row */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
@@ -238,12 +260,12 @@ export default function ProductDetailScreen({ onBack }) {
               fontFamily: "'Inter', sans-serif",
               fontWeight: 700, fontSize: '24px',
               color: 'var(--text-primary)',
-            }}>150 DH</span>
-            <span style={{
+            }}>{p.price} DH</span>
+            {p.oldPrice && <span style={{
               fontFamily: "'Inter', sans-serif",
               fontWeight: 400, fontSize: '16px',
               color: 'var(--text-faint)', textDecoration: 'line-through',
-            }}>180 DH</span>
+            }}>{p.oldPrice} DH</span>}
             <span style={{
               background: 'var(--success-muted)',
               color: 'var(--success)',
@@ -370,15 +392,16 @@ export default function ProductDetailScreen({ onBack }) {
         display: 'flex', gap: '12px',
         zIndex: 100,
       }}>
-        <button className="btn-secondary" style={{ flex: 1, padding: '14px 20px', fontSize: '14px', fontFamily: bodyFont }}>
-          {t('product.addCart')}
+        <button
+          onClick={handleAddCart}
+          style={{ flex: 1, padding: '14px 20px', fontSize: '14px', fontFamily: bodyFont, background: cartAdded ? 'var(--success)' : 'transparent', color: cartAdded ? 'white' : 'var(--text-primary)', border: `1.5px solid ${cartAdded ? 'var(--success)' : 'var(--border-strong)'}`, borderRadius: 'var(--radius-full)', cursor: 'pointer', transition: 'all 250ms ease', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontWeight: 600 }}
+        >
+          {cartAdded ? <><Check size={15} />{lang === 'ar' ? 'أُضيف!' : 'Ajouté !'}</> : <><ShoppingCart size={15} />{t('product.addCart')}</>}
         </button>
         <button
+          onClick={() => { addToCart(p, qty) }}
           className="btn-primary"
-          style={{
-            flex: 1, padding: '14px 20px', fontSize: '14px',
-            boxShadow: 'var(--shadow-accent)', fontFamily: bodyFont,
-          }}
+          style={{ flex: 1, padding: '14px 20px', fontSize: '14px', boxShadow: 'var(--shadow-accent)', fontFamily: bodyFont }}
         >
           {t('product.buy')}
         </button>

@@ -12,7 +12,7 @@ export async function transcribeWithWhisper(audioBlob) {
   while (Date.now() < deadline) {
     try {
       const res = await fetch(
-        `https://api-inference.huggingface.co/models/${MODEL}`,
+        `/hf-inference/models/${MODEL}`,
         {
           method: 'POST',
           headers: {

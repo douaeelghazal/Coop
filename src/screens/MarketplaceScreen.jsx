@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react'
-import { Search, Mic, ShoppingCart, Heart, Users, TrendingUp, MapPin } from 'lucide-react'
+import { Search, Mic, ShoppingCart, Heart, Users, TrendingUp, MapPin, Check } from 'lucide-react'
 import { useLang } from '../contexts/LangContext'
+import { useCart } from '../contexts/CartContext'
 
 // ── B2C products ─────────────────────────────────────────────────────────────
 const ALL_PRODUCTS = [
@@ -12,8 +13,8 @@ const ALL_PRODUCTS = [
   { id: 6, image: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=400&q=80', coop: 'COOPÉRATIVE AMLOU', name: 'Amlou Bio', region: 'Souss', price: 95, badge: 'bio', category: 'Céréales', stock: null },
 ]
 
-// Internal filter keys (French) used for data matching
-const FILTER_KEYS = ['all', 'Miel', 'Argan', 'Herbes', 'Artisanat', 'Céréales', 'bio']
+// Internal filter keys — must match category values in ALL_PRODUCTS and gemini prompt
+const FILTER_KEYS = ['all', 'Miel', 'Argan', 'Herbes', 'Céréales', 'Artisanat', 'Cosmétique', 'Textile', 'bio']
 
 // ── B2B wholesale products ────────────────────────────────────────────────────
 const B2B_PRODUCTS = [
@@ -34,7 +35,7 @@ const AGGREGATION = {
 }
 
 // B2B product type keys (French, used as data keys)
-const B2B_PRODUCT_TYPE_KEYS = ['Céréales', 'Miel', 'Argan', 'Herbes', 'Artisanat']
+const B2B_PRODUCT_TYPE_KEYS = ['Céréales', 'Miel', 'Argan', 'Herbes', 'Artisanat', 'Cosmétique', 'Textile']
 // B2B region i18n keys
 const B2B_REGION_KEYS = [
   { key: 'region.all', value: 'Tout le Maroc' },
@@ -48,11 +49,11 @@ const B2B_REGION_KEYS = [
 // ── Main component ────────────────────────────────────────────────────────────
 export default function MarketplaceScreen({ onProductClick }) {
   const { t, lang } = useLang()
+  const { addToCart, count: cartCount } = useCart()
   const [mode, setMode] = useState('b2c')
   const [search, setSearch] = useState('')
-  const [activeFilter, setActiveFilter] = useState('all')  // internal key
+  const [activeFilter, setActiveFilter] = useState('all')
   const [favs, setFavs] = useState({})
-  const [cartCount] = useState(2)
 
   const arabicFont = "'Noto Sans Arabic', sans-serif"
   const bodyFont = lang === 'ar' ? arabicFont : "'Inter', sans-serif"
@@ -168,7 +169,7 @@ export default function MarketplaceScreen({ onProductClick }) {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', padding: '0 24px' }}>
             {filtered.map(p => (
-              <GridProductCard key={p.id} product={p} isFav={!!favs[p.id]} onFav={e => toggleFav(p.id, e)} onClick={onProductClick} />
+              <GridProductCard key={p.id} product={p} isFav={!!favs[p.id]} onFav={e => toggleFav(p.id, e)} onClick={() => onProductClick(p)} onAddCart={() => addToCart(p)} />
             ))}
           </div>
 
@@ -194,7 +195,12 @@ function B2BSection() {
   const [productType, setProductType] = useState('Céréales')
   const [volume, setVolume] = useState(200)
   const [region, setRegion] = useState('region.all')
+  const [contactName, setContactName] = useState('')
+  const [contactPhone, setContactPhone] = useState('')
+  const [deadline, setDeadline] = useState('')
+  const [notes, setNotes] = useState('')
   const [submitted, setSubmitted] = useState(false)
+  const [quoteRef] = useState('B2B-' + Math.random().toString(36).slice(2, 8).toUpperCase())
 
   return (
     <div style={{ padding: '0 0 40px' }}>
@@ -334,14 +340,59 @@ function B2BSection() {
             </div>
           </div>
 
+          {/* Contact fields */}
+          <div style={{ marginBottom: '18px' }}>
+            <div style={{ fontFamily: bodyFont, fontWeight: 500, fontSize: '12px', color: 'var(--text-muted)', marginBottom: '8px', textTransform: lang === 'ar' ? 'none' : 'uppercase', letterSpacing: lang === 'ar' ? 0 : '0.04em' }}>
+              {lang === 'ar' ? 'معلومات التواصل' : 'Vos coordonnées'}
+            </div>
+            <input
+              value={contactName} onChange={e => setContactName(e.target.value)}
+              placeholder={lang === 'ar' ? 'الاسم / الشركة' : 'Nom / Entreprise'}
+              style={{ width: '100%', padding: '11px 14px', background: 'var(--bg-elevated)', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-lg)', fontFamily: bodyFont, fontSize: '14px', color: 'var(--text-primary)', outline: 'none', marginBottom: '8px', boxSizing: 'border-box' }}
+            />
+            <input
+              value={contactPhone} onChange={e => setContactPhone(e.target.value)}
+              placeholder={lang === 'ar' ? 'الهاتف / واتساب' : 'Téléphone / WhatsApp'}
+              type="tel"
+              style={{ width: '100%', padding: '11px 14px', background: 'var(--bg-elevated)', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-lg)', fontFamily: bodyFont, fontSize: '14px', color: 'var(--text-primary)', outline: 'none', marginBottom: '8px', boxSizing: 'border-box' }}
+            />
+            <input
+              value={deadline} onChange={e => setDeadline(e.target.value)}
+              placeholder={lang === 'ar' ? 'تاريخ التسليم المرغوب (اختياري)' : 'Date de livraison souhaitée (optionnel)'}
+              type="date"
+              style={{ width: '100%', padding: '11px 14px', background: 'var(--bg-elevated)', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-lg)', fontFamily: bodyFont, fontSize: '14px', color: deadline ? 'var(--text-primary)' : 'var(--text-faint)', outline: 'none', marginBottom: '8px', boxSizing: 'border-box' }}
+            />
+            <textarea
+              value={notes} onChange={e => setNotes(e.target.value)}
+              placeholder={lang === 'ar' ? 'ملاحظات إضافية (مواصفات، شهادات، شروط دفع…)' : 'Remarques (cahier des charges, certifications, conditions de paiement…)'}
+              rows={3}
+              style={{ width: '100%', padding: '11px 14px', background: 'var(--bg-elevated)', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-lg)', fontFamily: bodyFont, fontSize: '13px', color: 'var(--text-primary)', outline: 'none', resize: 'none', boxSizing: 'border-box', lineHeight: 1.6 }}
+            />
+          </div>
+
           {submitted ? (
-            <div style={{ background: 'var(--success-muted)', border: '1px solid rgba(76,175,122,0.3)', borderRadius: 'var(--radius-lg)', padding: '16px', textAlign: 'center', fontFamily: bodyFont, fontWeight: 500, fontSize: '14px', color: 'var(--success)' }}>
-              {t('market.b2b.submitted')}
+            <div style={{ background: 'var(--success-muted)', border: '1px solid rgba(76,175,122,0.3)', borderRadius: 'var(--radius-xl)', padding: '20px', textAlign: 'center' }}>
+              <div style={{ fontSize: '32px', marginBottom: '10px' }}>✅</div>
+              <div style={{ fontFamily: lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Playfair Display', serif", fontWeight: 600, fontSize: '17px', color: 'var(--success)', marginBottom: '8px' }}>
+                {lang === 'ar' ? 'تم إرسال طلب عرض السعر!' : 'Demande de devis envoyée !'}
+              </div>
+              <div style={{ fontFamily: bodyFont, fontSize: '12px', color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: '12px' }}>
+                {lang === 'ar'
+                  ? 'سيتصل بك فريقنا خلال 48 ساعة بعرض سعر مفصّل من التعاونيات المحددة.'
+                  : 'Notre équipe vous contactera sous 48h avec un devis détaillé des coopératives sélectionnées.'}
+              </div>
+              <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-lg)', padding: '10px 16px', display: 'inline-block' }}>
+                <div style={{ fontFamily: bodyFont, fontSize: '10px', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '4px' }}>
+                  {lang === 'ar' ? 'مرجع الطلب' : 'Référence devis'}
+                </div>
+                <div style={{ fontFamily: "'Playfair Display', serif", fontWeight: 700, fontSize: '18px', color: 'var(--accent-secondary)' }}>{quoteRef}</div>
+              </div>
             </div>
           ) : (
             <button
               onClick={() => setSubmitted(true)}
-              style={{ width: '100%', padding: '15px', background: 'linear-gradient(135deg, #D4692A 0%, #C05A22 100%)', color: 'white', border: 'none', borderRadius: 'var(--radius-full)', fontFamily: bodyFont, fontWeight: 600, fontSize: '15px', cursor: 'pointer', boxShadow: 'var(--shadow-accent)' }}
+              disabled={!contactName || !contactPhone}
+              style={{ width: '100%', padding: '15px', background: contactName && contactPhone ? 'linear-gradient(135deg, #D4692A 0%, #C05A22 100%)' : 'var(--bg-elevated)', color: contactName && contactPhone ? 'white' : 'var(--text-faint)', border: 'none', borderRadius: 'var(--radius-full)', fontFamily: bodyFont, fontWeight: 600, fontSize: '15px', cursor: contactName && contactPhone ? 'pointer' : 'not-allowed', boxShadow: contactName && contactPhone ? 'var(--shadow-accent)' : 'none', transition: 'all 200ms ease' }}
             >
               {lang === 'ar'
                 ? `طلب عرض سعر — ${volume} كغ من ${t(`cat.${productType}`)}`
@@ -408,14 +459,21 @@ function B2BProductCard({ product }) {
 }
 
 // ── B2C grid card ──────────────────────────────────────────────────────────
-function GridProductCard({ product, isFav, onFav, onClick }) {
+function GridProductCard({ product, isFav, onFav, onClick, onAddCart }) {
   const { t, lang } = useLang()
   const bodyFont = lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Inter', sans-serif"
   const [loaded, setLoaded] = useState(false)
   const [hov, setHov] = useState(false)
   const [favAnim, setFavAnim] = useState(false)
+  const [added, setAdded] = useState(false)
 
   const handleFav = (e) => { setFavAnim(true); setTimeout(() => setFavAnim(false), 300); onFav(e) }
+  const handleAddCart = (e) => {
+    e.stopPropagation()
+    onAddCart()
+    setAdded(true)
+    setTimeout(() => setAdded(false), 1500)
+  }
 
   const badgeLabel = () => {
     if (!product.badge) return null
@@ -451,8 +509,8 @@ function GridProductCard({ product, isFav, onFav, onClick }) {
           <span style={{ fontFamily: "'Inter', sans-serif", fontWeight: 700, fontSize: '15px', color: 'var(--text-primary)' }}>{product.price} DH</span>
           {product.stock && <span className="badge badge-stock" style={{ fontSize: '9px', padding: '3px 7px' }}>{product.stock}</span>}
         </div>
-        <button onClick={e => e.stopPropagation()} style={{ width: '100%', height: '34px', background: 'linear-gradient(135deg, #D4692A 0%, #C05A22 100%)', color: 'var(--text-primary)', fontFamily: bodyFont, fontWeight: 600, fontSize: '13px', borderRadius: 'var(--radius-full)', border: 'none', cursor: 'pointer', transition: 'all 200ms ease' }}>
-          {t('market.addCart')}
+        <button onClick={handleAddCart} style={{ width: '100%', height: '34px', background: added ? 'var(--success)' : 'linear-gradient(135deg, #D4692A 0%, #C05A22 100%)', color: 'white', fontFamily: bodyFont, fontWeight: 600, fontSize: '13px', borderRadius: 'var(--radius-full)', border: 'none', cursor: 'pointer', transition: 'all 250ms ease', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+          {added ? <><Check size={13} />{lang === 'ar' ? 'تمت الإضافة' : 'Ajouté !'}</> : t('market.addCart')}
         </button>
       </div>
     </div>

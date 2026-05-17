@@ -31,9 +31,11 @@ const translations = {
     // ── Categories ──
     'cat.Miel': 'Miel',
     'cat.Argan': 'Argan',
-    'cat.Herbes': 'Herbes',
+    'cat.Herbes': 'Herbes & Épices',
     'cat.Artisanat': 'Artisanat',
     'cat.Céréales': 'Céréales',
+    'cat.Cosmétique': 'Cosmétique',
+    'cat.Textile': 'Textile',
     'cat.Amlou': 'Amlou',
 
     // ── Marketplace ──
@@ -190,6 +192,7 @@ const translations = {
     // ── Bottom nav ──
     'nav.home': 'Accueil',
     'nav.market': 'Marché',
+    'nav.cart': 'Panier',
     'nav.messages': 'Messages',
     'nav.profile': 'Profil',
   },
@@ -226,9 +229,11 @@ const translations = {
     // ── Categories ──
     'cat.Miel': 'عسل',
     'cat.Argan': 'أرغان',
-    'cat.Herbes': 'أعشاب',
+    'cat.Herbes': 'أعشاب وتوابل',
     'cat.Artisanat': 'حرف يدوية',
     'cat.Céréales': 'حبوب',
+    'cat.Cosmétique': 'مستحضرات',
+    'cat.Textile': 'نسيج',
     'cat.Amlou': 'أملو',
 
     // ── Marketplace ──
@@ -385,6 +390,7 @@ const translations = {
     // ── Bottom nav ──
     'nav.home': 'الرئيسية',
     'nav.market': 'السوق',
+    'nav.cart': 'السلة',
     'nav.messages': 'الرسائل',
     'nav.profile': 'الملف الشخصي',
   },

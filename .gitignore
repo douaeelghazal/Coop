@@ -17,6 +17,9 @@ dist-ssr
 .env.local
 .env.*.local
 
+# Local model scripts (contain hardcoded API keys)
+models/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
