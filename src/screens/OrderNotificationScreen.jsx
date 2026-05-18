@@ -119,7 +119,7 @@ export default function OrderNotificationScreen({ order, onConfirm, onDismiss })
           textAlign: 'center', marginBottom: '16px',
           lineHeight: 1.3,
         }}>
-          🔔 طلب جديد!
+          {t('order.new')}
         </div>
 
         {/* Product name */}
@@ -163,7 +163,7 @@ export default function OrderNotificationScreen({ order, onConfirm, onDismiss })
           color: 'var(--text-secondary)', textAlign: 'center',
           marginBottom: '24px', lineHeight: 1.6,
         }}>
-          جهزي الطلبية وانتظري الناقل
+          {t('order.prepare.desc')}
         </div>
 
         {/* BIG GREEN BUTTON */}

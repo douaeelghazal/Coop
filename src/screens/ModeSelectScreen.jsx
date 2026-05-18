@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { useLang } from '../contexts/LangContext'
 
-export default function ModeSelectScreen({ onSelectMode }) {
-  const { t, lang, setLang } = useLang()
+export default function ModeSelectScreen({ onSelectMode, onAdminAccess }) {
+  const { t, lang, cycleLang } = useLang()
   const [coopHov, setCoopHov] = useState(false)
   const [clientHov, setClientHov] = useState(false)
+
+  const arabicFont = "'Noto Sans Arabic', sans-serif"
+  const bodyFont = lang === 'ar' ? arabicFont : "'Inter', sans-serif"
 
   return (
     <div style={{
@@ -21,9 +24,9 @@ export default function ModeSelectScreen({ onSelectMode }) {
         flexShrink: 0,
         position: 'relative',
       }}>
-        {/* Language toggle */}
+        {/* Language toggle — cycles FR → AR → EN → FR */}
         <button
-          onClick={() => setLang(lang === 'fr' ? 'ar' : 'fr')}
+          onClick={cycleLang}
           style={{
             position: 'absolute', top: '24px', right: '24px',
             background: 'var(--bg-elevated)',
@@ -45,9 +48,9 @@ export default function ModeSelectScreen({ onSelectMode }) {
           fontWeight: 700, fontSize: '44px',
           color: 'var(--accent-secondary)',
           letterSpacing: '-1px', marginBottom: '8px',
-        }}>Tiziri</div>
+        }}>SawtCoop</div>
         <div style={{
-          fontFamily: lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Inter', sans-serif",
+          fontFamily: bodyFont,
           fontWeight: 400, fontSize: '13px',
           color: 'var(--text-muted)',
           letterSpacing: lang === 'ar' ? 0 : '0.08em',
@@ -86,13 +89,13 @@ export default function ModeSelectScreen({ onSelectMode }) {
           <div style={{ fontSize: '56px', lineHeight: 1 }}>🌿</div>
 
           <div style={{
-            fontFamily: lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Playfair Display', serif",
+            fontFamily: lang === 'ar' ? arabicFont : "'Playfair Display', serif",
             fontWeight: 600, fontSize: '24px',
             color: 'var(--text-primary)',
           }}>{t('mode.coop.title')}</div>
 
           <div style={{
-            fontFamily: lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Inter', sans-serif",
+            fontFamily: bodyFont,
             fontWeight: 600, fontSize: '12px',
             color: 'var(--accent-primary)',
             textTransform: lang === 'ar' ? 'none' : 'uppercase',
@@ -100,7 +103,7 @@ export default function ModeSelectScreen({ onSelectMode }) {
           }}>{t('mode.coop.subtitle')}</div>
 
           <div style={{
-            fontFamily: lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Inter', sans-serif",
+            fontFamily: bodyFont,
             fontWeight: 300, fontSize: '14px',
             color: 'var(--text-secondary)', lineHeight: 1.7,
             maxWidth: '260px', whiteSpace: 'pre-line',
@@ -108,17 +111,17 @@ export default function ModeSelectScreen({ onSelectMode }) {
             {t('mode.coop.desc')}
           </div>
 
-          {/* Feature pills */}
+          {/* Feature pills — translated */}
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center', marginTop: '4px' }}>
-            {['📷 Photo', '🎙️ Voix Darija', '🤖 IA'].map(tag => (
-              <span key={tag} style={{
+            {['mode.coop.pill1', 'mode.coop.pill2', 'mode.coop.pill3'].map(key => (
+              <span key={key} style={{
                 background: 'rgba(232,169,74,0.1)',
                 border: '1px solid rgba(232,169,74,0.2)',
                 borderRadius: 'var(--radius-full)',
                 padding: '5px 12px',
-                fontFamily: "'Inter', sans-serif", fontWeight: 500, fontSize: '12px',
+                fontFamily: bodyFont, fontWeight: 500, fontSize: '12px',
                 color: 'var(--accent-secondary)',
-              }}>{tag}</span>
+              }}>{t(key)}</span>
             ))}
           </div>
         </button>
@@ -143,13 +146,13 @@ export default function ModeSelectScreen({ onSelectMode }) {
           <div style={{ fontSize: '56px', lineHeight: 1 }}>🛍️</div>
 
           <div style={{
-            fontFamily: lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Playfair Display', serif",
+            fontFamily: lang === 'ar' ? arabicFont : "'Playfair Display', serif",
             fontWeight: 600, fontSize: '24px',
             color: 'var(--text-primary)',
           }}>{t('mode.client.title')}</div>
 
           <div style={{
-            fontFamily: lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Inter', sans-serif",
+            fontFamily: bodyFont,
             fontWeight: 600, fontSize: '12px',
             color: 'var(--text-muted)',
             textTransform: lang === 'ar' ? 'none' : 'uppercase',
@@ -157,13 +160,28 @@ export default function ModeSelectScreen({ onSelectMode }) {
           }}>{t('mode.client.subtitle')}</div>
 
           <div style={{
-            fontFamily: lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Inter', sans-serif",
+            fontFamily: bodyFont,
             fontWeight: 300, fontSize: '14px',
             color: 'var(--text-secondary)', lineHeight: 1.7,
             maxWidth: '260px',
           }}>
             {t('mode.client.desc')}
           </div>
+        </button>
+      </div>
+
+      {/* Admin access — subtle link at the bottom */}
+      <div style={{ textAlign: 'center', paddingBottom: '32px' }}>
+        <button
+          onClick={onAdminAccess}
+          style={{
+            background: 'none', border: 'none', cursor: 'pointer',
+            fontFamily: "'Inter', sans-serif", fontSize: '12px',
+            color: 'var(--text-faint)',
+            letterSpacing: '0.04em',
+          }}
+        >
+          Administration
         </button>
       </div>
     </div>

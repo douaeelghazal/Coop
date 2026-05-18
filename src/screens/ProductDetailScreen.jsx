@@ -33,7 +33,7 @@ const REVIEWS = [
 const FALLBACK = {
   id: 0,
   name: 'Miel de Thym Pur',
-  image: 'https://images.unsplash.com/photo-1587049352846-4a222e784d38?w=800&q=80',
+  image: 'https://images.unsplash.com/photo-1558642452-9d2a7deb7f62?w=800&q=80',
   coop: 'Coopérative Aït Benhaddou',
   region: 'Souss · Haut Atlas',
   price: 150,

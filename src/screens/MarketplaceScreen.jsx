@@ -5,22 +5,19 @@ import { useCart } from '../contexts/CartContext'
 
 // ── B2C products ─────────────────────────────────────────────────────────────
 const ALL_PRODUCTS = [
-  { id: 1, image: 'https://images.unsplash.com/photo-1587049352846-4a222e784d38?w=400&q=80', coop: 'COOPÉRATIVE AMAL', name: 'Miel de Thym', region: 'Haut Atlas', price: 150, badge: 'new', category: 'Miel', stock: null },
-  { id: 2, image: 'https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?w=400&q=80', coop: 'COOPÉRATIVE TILILA', name: "Huile d'Argan", region: 'Souss', price: 220, badge: 'bio', category: 'Argan', stock: null },
-  { id: 3, image: 'https://images.unsplash.com/photo-1547592180-85f173990554?w=400&q=80', coop: 'COOPÉRATIVE IZRI', name: 'Couscous Artisanal', region: 'Moyen Atlas', price: 80, badge: null, category: 'Céréales', stock: null },
-  { id: 4, image: 'https://images.unsplash.com/photo-1540914124281-342587941389?w=400&q=80', coop: 'COOPÉRATIVE ATLAS', name: "Mélange d'Herbes", region: 'Rif', price: 60, badge: 'stock', stock: '3 restants', category: 'Herbes' },
-  { id: 5, image: 'https://images.unsplash.com/photo-1597484661643-2f5fef640dd1?w=400&q=80', coop: 'COOPÉRATIVE ZOUINA', name: 'Panier Tissé', region: 'Marrakech', price: 340, badge: null, category: 'Artisanat', stock: null },
-  { id: 6, image: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=400&q=80', coop: 'COOPÉRATIVE AMLOU', name: 'Amlou Bio', region: 'Souss', price: 95, badge: 'bio', category: 'Céréales', stock: null },
+  { id: 1, image: 'https://images.unsplash.com/photo-1558642452-9d2a7deb7f62?w=400&q=80', coop: 'COOPÉRATIVE AMAL', name: 'Miel de Thym', region: 'Haut Atlas', price: 150, badge: 'new', stock: null },
+  { id: 2, image: 'https://images.unsplash.com/photo-1611070614512-1014d90a4a96?w=400&q=80', coop: 'COOPÉRATIVE TILILA', name: "Huile d'Argan", region: 'Souss', price: 220, badge: 'bio', stock: null },
+  { id: 3, image: 'https://images.unsplash.com/photo-1574484284002-952d92456975?w=400&q=80', coop: 'COOPÉRATIVE IZRI', name: 'Couscous Artisanal', region: 'Moyen Atlas', price: 80, badge: null, stock: null },
+  { id: 4, image: 'https://images.unsplash.com/photo-1532336272303-e2a06de9d12a?w=400&q=80', coop: 'COOPÉRATIVE ATLAS', name: "Mélange d'Herbes", region: 'Rif', price: 60, badge: 'stock', stock: '3 restants' },
+  { id: 5, image: 'https://images.unsplash.com/photo-1594756202469-9ff9799b2e4e?w=400&q=80', coop: 'COOPÉRATIVE ZOUINA', name: 'Panier Tissé', region: 'Marrakech', price: 340, badge: null, stock: null },
+  { id: 6, image: 'https://images.unsplash.com/photo-1553978297-a11ec7093c3c?w=400&q=80', coop: 'COOPÉRATIVE AMLOU', name: 'Amlou Bio', region: 'Souss', price: 95, badge: 'bio', stock: null },
 ]
-
-// Internal filter keys — must match category values in ALL_PRODUCTS and gemini prompt
-const FILTER_KEYS = ['all', 'Miel', 'Argan', 'Herbes', 'Céréales', 'Artisanat', 'Cosmétique', 'Textile', 'bio']
 
 // ── B2B wholesale products ────────────────────────────────────────────────────
 const B2B_PRODUCTS = [
-  { id: 'b1', image: 'https://images.unsplash.com/photo-1547592180-85f173990554?w=400&q=80', name: 'Couscous Berbère Premium', coopCount: 3, pricePerKg: 28, moqKg: 50, maxKg: 600, region: 'Moyen Atlas', label: 'Certifié artisanal', availableKg: 480, category: 'Céréales' },
-  { id: 'b2', image: 'https://images.unsplash.com/photo-1587049352846-4a222e784d38?w=400&q=80', name: 'Miel de Thym en Gros', coopCount: 2, pricePerKg: 185, moqKg: 20, maxKg: 150, region: 'Haut Atlas', label: 'Bio certifié', availableKg: 120, category: 'Miel' },
-  { id: 'b3', image: 'https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?w=400&q=80', name: "Huile d'Argan Pure", coopCount: 4, pricePerKg: 380, moqKg: 10, maxKg: 80, region: 'Souss', label: 'Label terroir', availableKg: 65, category: 'Argan' },
+  { id: 'b1', image: 'https://images.unsplash.com/photo-1574484284002-952d92456975?w=400&q=80', name: 'Couscous Berbère Premium', coopCount: 3, pricePerKg: 28, moqKg: 50, maxKg: 600, region: 'Moyen Atlas', label: 'Certifié artisanal', availableKg: 480 },
+  { id: 'b2', image: 'https://images.unsplash.com/photo-1558642452-9d2a7deb7f62?w=400&q=80', name: 'Miel de Thym en Gros', coopCount: 2, pricePerKg: 185, moqKg: 20, maxKg: 150, region: 'Haut Atlas', label: 'Bio certifié', availableKg: 120 },
+  { id: 'b3', image: 'https://images.unsplash.com/photo-1611070614512-1014d90a4a96?w=400&q=80', name: "Huile d'Argan Pure", coopCount: 4, pricePerKg: 380, moqKg: 10, maxKg: 80, region: 'Souss', label: 'Label terroir', availableKg: 65 },
 ]
 
 // AI aggregation display data
@@ -52,7 +49,6 @@ export default function MarketplaceScreen({ onProductClick }) {
   const { addToCart, count: cartCount } = useCart()
   const [mode, setMode] = useState('b2c')
   const [search, setSearch] = useState('')
-  const [activeFilter, setActiveFilter] = useState('all')
   const [favs, setFavs] = useState({})
 
   const arabicFont = "'Noto Sans Arabic', sans-serif"
@@ -60,19 +56,9 @@ export default function MarketplaceScreen({ onProductClick }) {
 
   const toggleFav = (id, e) => { e.stopPropagation(); setFavs(p => ({ ...p, [id]: !p[id] })) }
 
-  const filtered = useMemo(() => ALL_PRODUCTS.filter(p => {
-    const matchSearch = p.name.toLowerCase().includes(search.toLowerCase()) || p.coop.toLowerCase().includes(search.toLowerCase())
-    const matchFilter = activeFilter === 'all'
-      || p.category === activeFilter
-      || (activeFilter === 'bio' && p.badge === 'bio')
-    return matchSearch && matchFilter
-  }), [search, activeFilter])
-
-  const filterLabel = (key) => {
-    if (key === 'all') return t('market.filter.all')
-    if (key === 'bio') return t('market.filter.bio')
-    return t(`cat.${key}`)
-  }
+  const filtered = useMemo(() => ALL_PRODUCTS.filter(p =>
+    p.name.toLowerCase().includes(search.toLowerCase()) || p.coop.toLowerCase().includes(search.toLowerCase())
+  ), [search])
 
   return (
     <div style={{ background: 'var(--bg-deep)', minHeight: '100%', paddingBottom: '24px' }}>
@@ -146,21 +132,6 @@ export default function MarketplaceScreen({ onProductClick }) {
               style={{ flex: 1, background: 'none', border: 'none', outline: 'none', fontFamily: bodyFont, fontWeight: 400, fontSize: '14px', color: 'var(--text-primary)' }}
             />
             <Mic size={18} color="var(--accent-primary)" style={{ flexShrink: 0, cursor: 'pointer' }} />
-          </div>
-
-          {/* Filter chips */}
-          <div className="scroll-x" style={{ padding: '0 24px', gap: '8px' }}>
-            {FILTER_KEYS.map(f => (
-              <button key={f} onClick={() => setActiveFilter(f)} style={{
-                flexShrink: 0,
-                background: activeFilter === f ? 'var(--accent-primary)' : 'var(--bg-card)',
-                border: `1px solid ${activeFilter === f ? 'var(--accent-primary)' : 'var(--border-default)'}`,
-                borderRadius: 'var(--radius-full)', padding: '8px 16px',
-                fontFamily: bodyFont, fontWeight: 500, fontSize: '13px',
-                color: activeFilter === f ? 'white' : 'var(--text-secondary)',
-                cursor: 'pointer', transition: 'all 200ms ease', whiteSpace: 'nowrap',
-              }}>{filterLabel(f)}</button>
-            ))}
           </div>
 
           <div style={{ fontFamily: bodyFont, fontWeight: 400, fontSize: '13px', color: 'var(--text-muted)', padding: '12px 24px' }}>

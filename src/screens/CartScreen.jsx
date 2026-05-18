@@ -4,14 +4,15 @@ import { useLang } from '../contexts/LangContext'
 import { useCart } from '../contexts/CartContext'
 
 export default function CartScreen({ onBack }) {
-  const { lang } = useLang()
+  const { lang, t } = useLang()
   const { cart, updateQty, removeFromCart, total, clearCart } = useCart()
   const bodyFont = lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Inter', sans-serif"
   const [ordered, setOrdered] = useState(false)
 
   const handleOrder = () => { clearCart(); setOrdered(true) }
+  const amount = total >= 300 ? total : total + 30
 
-  if (ordered) return <OrderConfirm lang={lang} bodyFont={bodyFont} onBack={onBack} />
+  if (ordered) return <OrderConfirm onBack={onBack} />
 
   return (
     <div style={{ background: 'var(--bg-deep)', minHeight: '100%', paddingBottom: cart.length > 0 ? '110px' : '40px' }}>
@@ -22,11 +23,11 @@ export default function CartScreen({ onBack }) {
           <ChevronLeft size={20} color="var(--text-secondary)" />
         </button>
         <h1 style={{ fontFamily: lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Playfair Display', serif", fontWeight: 600, fontSize: '22px', color: 'var(--text-primary)', flex: 1 }}>
-          {lang === 'ar' ? 'سلة التسوق' : 'Mon panier'}
+          {t('cart.title')}
         </h1>
         {cart.length > 0 && (
           <button onClick={clearCart} style={{ background: 'none', border: 'none', cursor: 'pointer', fontFamily: bodyFont, fontSize: '13px', color: 'var(--text-faint)' }}>
-            {lang === 'ar' ? 'مسح الكل' : 'Vider'}
+            {t('cart.clear')}
           </button>
         )}
       </div>
@@ -37,14 +38,14 @@ export default function CartScreen({ onBack }) {
           <div style={{ width: '88px', height: '88px', borderRadius: '50%', background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '40px' }}>🛒</div>
           <div style={{ textAlign: 'center' }}>
             <p style={{ fontFamily: lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Playfair Display', serif", fontWeight: 600, fontSize: '18px', color: 'var(--text-primary)', marginBottom: '8px' }}>
-              {lang === 'ar' ? 'سلتك فارغة' : 'Panier vide'}
+              {t('cart.empty.title')}
             </p>
             <p style={{ fontFamily: bodyFont, fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.6 }}>
-              {lang === 'ar' ? 'أضف منتجات من السوق لتبدأ' : 'Ajoutez des produits depuis le marché'}
+              {t('cart.empty.desc')}
             </p>
           </div>
           <button onClick={onBack} style={{ padding: '13px 32px', background: 'linear-gradient(135deg, #D4692A, #C05A22)', border: 'none', borderRadius: 'var(--radius-full)', fontFamily: bodyFont, fontWeight: 600, fontSize: '14px', color: 'white', cursor: 'pointer', boxShadow: 'var(--shadow-accent)' }}>
-            {lang === 'ar' ? 'تصفح السوق' : 'Explorer le marché'}
+            {t('cart.empty.btn')}
           </button>
         </div>
       ) : (
@@ -53,7 +54,7 @@ export default function CartScreen({ onBack }) {
           {/* Items */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '24px' }}>
             {cart.map(item => (
-              <CartItem key={item.id} item={item} lang={lang} bodyFont={bodyFont}
+              <CartItem key={item.id} item={item}
                 onQty={q => updateQty(item.id, q)}
                 onRemove={() => removeFromCart(item.id)}
               />
@@ -65,8 +66,8 @@ export default function CartScreen({ onBack }) {
             <span style={{ fontSize: '18px' }}>🚚</span>
             <span style={{ fontFamily: bodyFont, fontSize: '12px', color: total >= 300 ? 'var(--success)' : 'var(--accent-secondary)', lineHeight: 1.5 }}>
               {total >= 300
-                ? (lang === 'ar' ? '✓ توصيل مجاني مفعّل' : '✓ Livraison gratuite activée')
-                : (lang === 'ar' ? `أضف ${300 - total} DH للحصول على توصيل مجاني` : `Ajoutez ${300 - total} DH pour la livraison gratuite`)
+                ? t('cart.delivery.free')
+                : t('cart.delivery.add').replace('{n}', 300 - total)
               }
             </span>
           </div>
@@ -74,7 +75,7 @@ export default function CartScreen({ onBack }) {
           {/* Summary */}
           <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-xl)', padding: '20px', marginBottom: '16px' }}>
             <div style={{ fontFamily: bodyFont, fontWeight: 600, fontSize: '11px', color: 'var(--text-muted)', textTransform: lang === 'ar' ? 'none' : 'uppercase', letterSpacing: lang === 'ar' ? 0 : '0.06em', marginBottom: '14px' }}>
-              {lang === 'ar' ? 'ملخص الطلب' : 'Récapitulatif'}
+              {t('cart.summary')}
             </div>
             {cart.map(item => (
               <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
@@ -84,17 +85,17 @@ export default function CartScreen({ onBack }) {
             ))}
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
               <span style={{ fontFamily: bodyFont, fontSize: '13px', color: 'var(--text-secondary)' }}>
-                {lang === 'ar' ? 'التوصيل' : 'Livraison'}
+                {t('cart.delivery.label')}
               </span>
               <span style={{ fontFamily: bodyFont, fontWeight: 600, fontSize: '13px', color: total >= 300 ? 'var(--success)' : 'var(--text-primary)' }}>
-                {total >= 300 ? (lang === 'ar' ? 'مجاني' : 'Gratuit') : '30 DH'}
+                {total >= 300 ? t('cart.delivery.gratis') : '30 DH'}
               </span>
             </div>
             <div style={{ height: '1px', background: 'var(--border-subtle)', margin: '12px 0' }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
               <span style={{ fontFamily: bodyFont, fontWeight: 700, fontSize: '15px', color: 'var(--text-primary)' }}>Total</span>
               <span style={{ fontFamily: "'Playfair Display', serif", fontWeight: 700, fontSize: '26px', color: 'var(--accent-secondary)' }}>
-                {total >= 300 ? total : total + 30} DH
+                {amount} DH
               </span>
             </div>
           </div>
@@ -106,7 +107,7 @@ export default function CartScreen({ onBack }) {
         <div style={{ position: 'fixed', bottom: 0, left: '50%', transform: 'translateX(-50%)', width: '100%', maxWidth: '430px', padding: '16px 24px', paddingBottom: 'calc(16px + env(safe-area-inset-bottom))', background: 'var(--bg-deep)', borderTop: '1px solid var(--border-subtle)', zIndex: 100 }}>
           <button onClick={handleOrder} style={{ width: '100%', padding: '18px', background: 'linear-gradient(135deg, #D4692A 0%, #C05A22 100%)', border: 'none', borderRadius: 'var(--radius-full)', fontFamily: bodyFont, fontWeight: 700, fontSize: '16px', color: 'white', cursor: 'pointer', boxShadow: 'var(--shadow-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>
             <ShoppingCart size={20} />
-            {lang === 'ar' ? `تأكيد الطلب — ${total >= 300 ? total : total + 30} DH` : `Commander — ${total >= 300 ? total : total + 30} DH`}
+            {t('cart.order')} — {amount} DH
           </button>
         </div>
       )}
@@ -114,7 +115,9 @@ export default function CartScreen({ onBack }) {
   )
 }
 
-function CartItem({ item, lang, bodyFont, onQty, onRemove }) {
+function CartItem({ item, onQty, onRemove }) {
+  const { lang } = useLang()
+  const bodyFont = lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Inter', sans-serif"
   const [loaded, setLoaded] = useState(false)
 
   return (
@@ -144,8 +147,16 @@ function CartItem({ item, lang, bodyFont, onQty, onRemove }) {
   )
 }
 
-function OrderConfirm({ lang, bodyFont, onBack }) {
+function OrderConfirm({ onBack }) {
+  const { lang, t } = useLang()
+  const bodyFont = lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Inter', sans-serif"
   const ref = 'TZ-' + Math.random().toString(36).slice(2, 8).toUpperCase()
+
+  const steps = [
+    { emoji: '📞', key: 'cart.confirm.step1' },
+    { emoji: '📦', key: 'cart.confirm.step2' },
+    { emoji: '🚚', key: 'cart.confirm.step3' },
+  ]
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '80px 24px', gap: '20px', minHeight: '100%' }}>
@@ -153,33 +164,27 @@ function OrderConfirm({ lang, bodyFont, onBack }) {
         <Check size={44} color="var(--success)" strokeWidth={2.5} />
       </div>
       <h2 style={{ fontFamily: lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Playfair Display', serif", fontWeight: 700, fontSize: '26px', color: 'var(--text-primary)', textAlign: 'center' }}>
-        {lang === 'ar' ? 'تم تأكيد طلبك!' : 'Commande confirmée !'}
+        {t('cart.confirm.title')}
       </h2>
       <p style={{ fontFamily: bodyFont, fontSize: '14px', color: 'var(--text-muted)', textAlign: 'center', lineHeight: 1.7, maxWidth: '280px' }}>
-        {lang === 'ar'
-          ? 'سيتصل بك ممثل التعاونية خلال 24 ساعة لتأكيد التوصيل.'
-          : 'Un représentant de la coopérative vous contactera sous 24h pour confirmer la livraison.'}
+        {t('cart.confirm.desc')}
       </p>
       <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-lg)', padding: '16px 32px', textAlign: 'center' }}>
         <div style={{ fontFamily: bodyFont, fontSize: '10px', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '6px' }}>
-          {lang === 'ar' ? 'رقم الطلب' : 'Référence commande'}
+          {t('cart.confirm.label')}
         </div>
         <div style={{ fontFamily: "'Playfair Display', serif", fontWeight: 700, fontSize: '22px', color: 'var(--accent-secondary)' }}>{ref}</div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%', maxWidth: '300px' }}>
-        {[
-          { emoji: '📞', fr: 'Appel de confirmation sous 24h', ar: 'مكالمة تأكيد خلال 24 ساعة' },
-          { emoji: '📦', fr: 'Préparation & emballage artisanal', ar: 'تحضير وتغليف يدوي' },
-          { emoji: '🚚', fr: 'Livraison à votre domicile', ar: 'التوصيل إلى منزلك' },
-        ].map((s, i) => (
-          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 14px', background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-lg)' }}>
+        {steps.map(s => (
+          <div key={s.key} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 14px', background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-lg)' }}>
             <span style={{ fontSize: '18px' }}>{s.emoji}</span>
-            <span style={{ fontFamily: bodyFont, fontSize: '13px', color: 'var(--text-secondary)' }}>{lang === 'ar' ? s.ar : s.fr}</span>
+            <span style={{ fontFamily: bodyFont, fontSize: '13px', color: 'var(--text-secondary)' }}>{t(s.key)}</span>
           </div>
         ))}
       </div>
       <button onClick={onBack} style={{ padding: '14px 36px', background: 'linear-gradient(135deg, #D4692A, #C05A22)', border: 'none', borderRadius: 'var(--radius-full)', fontFamily: bodyFont, fontWeight: 600, fontSize: '15px', color: 'white', cursor: 'pointer', boxShadow: 'var(--shadow-accent)', marginTop: '8px' }}>
-        {lang === 'ar' ? 'العودة إلى السوق' : 'Retour au marché'}
+        {t('cart.confirm.back')}
       </button>
     </div>
   )

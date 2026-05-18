@@ -1,46 +1,30 @@
-const HF_TOKEN = import.meta.env.VITE_HF_TOKEN
-const MODEL = 'openai/whisper-large-v3'
-const MAX_WAIT_MS = 60_000
+import { hasHFToken, blobToBase64 } from './gemini'
 
-export const hasHFToken = () => Boolean(HF_TOKEN && HF_TOKEN !== 'YOUR_HF_TOKEN_HERE')
+export { hasHFToken }
+
+function cleanBase64(b64) {
+  if (!b64) return b64
+  const cleaned = b64.includes(',') ? b64.split(',')[1] : b64
+  return cleaned.replace(/\s/g, '')
+}
 
 export async function transcribeWithWhisper(audioBlob) {
   if (!hasHFToken()) return null
 
-  const deadline = Date.now() + MAX_WAIT_MS
-
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(
-        `/hf-inference/models/${MODEL}`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${HF_TOKEN}`,
-            'Content-Type': audioBlob.type || 'audio/webm',
-          },
-          body: audioBlob,
-        }
-      )
-
-      // Model is loading — wait the estimated time then retry
-      if (res.status === 503) {
-        const body = await res.json().catch(() => ({}))
-        const wait = Math.min((body.estimated_time ?? 20) * 1000, deadline - Date.now())
-        if (wait > 0) await sleep(wait)
-        continue
-      }
-
-      if (!res.ok) return null
-
-      const data = await res.json()
-      return data.text?.trim() || null
-    } catch {
-      return null
-    }
+  try {
+    const audioBase64 = await blobToBase64(audioBlob)
+    const res = await fetch('/api/whisper', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        audioBase64: cleanBase64(audioBase64),
+        mimeType: audioBlob.type || 'audio/webm',
+      }),
+    })
+    if (!res.ok) return null
+    const { text } = await res.json()
+    return text || null
+  } catch {
+    return null
   }
-
-  return null
 }
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))

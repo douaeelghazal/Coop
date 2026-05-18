@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { X, Camera, Mic, MicOff, Check, ChevronLeft, RefreshCw, Edit2, Sparkles } from 'lucide-react'
-import { analyzeProduct, transcribeDarija, blobToBase64, sleep, hasRealKey } from '../services/gemini'
+import { analyzeProduct, transcribeDarija, blobToBase64, sleep, hasRealKey, initStatus } from '../services/gemini'
 import { enhanceProductImage, canEnhance } from '../services/imageEnhancer'
 import { useLang } from '../contexts/LangContext'
 
@@ -15,6 +15,8 @@ export default function CaptureScreen({ onClose }) {
     { emoji: '💰', labelKey: 'capture.proc.price' },
   ]
   const PROC_DURATIONS = [1200, 1500, 1800, 900]
+
+  const [geminiReady, setGeminiReady] = useState(false)
 
   const [step, setStep]             = useState('intro')
   const [photo, setPhoto]           = useState(null)
@@ -33,7 +35,6 @@ export default function CaptureScreen({ onClose }) {
   const [doneProc, setDoneProc]   = useState([])
   const [aiResult, setAiResult]   = useState(null)
   const [editName, setEditName]       = useState('')
-  const [editCategory, setEditCategory] = useState('')
   const [price, setPrice]             = useState(150)
   const [descLang, setDescLang]   = useState('FR')
   const [error, setError]         = useState(null)
@@ -55,6 +56,10 @@ export default function CaptureScreen({ onClose }) {
   const transcriptRef  = useRef('')
   const finalAccumRef  = useRef('')
   const keepSpeechRef  = useRef(false)  // guards onend restart after intentional stop
+
+  useEffect(() => {
+    initStatus().then(() => setGeminiReady(hasRealKey()))
+  }, [])
 
   useEffect(() => () => { stopEverything() }, [])
 
@@ -205,7 +210,7 @@ export default function CaptureScreen({ onClose }) {
         setStep('voice-done')
 
         // Auto-transcribe with Gemini (understands Darija natively)
-        if (hasRealKey() && blob.size > 500) {
+        if (geminiReady && blob.size > 500) {
           setWhisperLoading(true)
           setWhisperText('')
           transcribeDarija(base64, finalMime).then(text => {
@@ -230,7 +235,7 @@ export default function CaptureScreen({ onClose }) {
         if (secs >= 90) stopRecording()
       }, 1000)
     } catch (err) {
-      setError((lang === 'ar' ? 'الميكروفون غير متاح: ' : 'Microphone non accessible : ') + err.message)
+      setError(t('capture.err.mic') + err.message)
     }
   }
 
@@ -271,12 +276,11 @@ export default function CaptureScreen({ onClose }) {
 
       setAiResult(result)
       setEditName(result.productName)
-      setEditCategory(result.category)
       setPrice(result.suggestedPrice)
       await sleep(250)
       setStep('result')
     } catch (err) {
-      setError((lang === 'ar' ? 'خطأ في الذكاء الاصطناعي: ' : 'Erreur IA : ') + err.message)
+      setError(t('capture.err.ai') + err.message)
       setStep('intro')
     }
   }
@@ -294,16 +298,16 @@ export default function CaptureScreen({ onClose }) {
         </div>
       )}
 
-      {step === 'intro'        && <IntroStep       onCamera={() => setStep('camera')} onFileInput={() => fileInputRef.current?.click()} onClose={onClose} hasKey={hasRealKey()} procSteps={PROC_STEPS} />}
+      {step === 'intro'        && <IntroStep       onCamera={() => setStep('camera')} onFileInput={() => fileInputRef.current?.click()} onClose={onClose} hasKey={geminiReady} procSteps={PROC_STEPS} />}
       {step === 'camera'       && <CameraStep      cameraStreamRef={cameraStreamRef} onCapture={handleCameraCapture} onClose={() => setStep('intro')} onFallback={() => { setStep('intro'); setTimeout(() => fileInputRef.current?.click(), 50) }} />}
       {step === 'photo-preview' && photo && <PhotoPreviewStep photo={photo} enhancedPhoto={enhancedPhoto} enhancing={enhancing} onContinue={() => { if (enhancedPhoto) setPhoto(enhancedPhoto); setStep('voice') }} onRetake={() => { setEnhancedPhoto(null); setStep('camera') }} />}
       {step === 'voice'        && <VoiceStep       photo={photo} onRecord={startRecording} onBack={() => setStep('photo-preview')} />}
       {step === 'recording'    && <RecordingStep   waveHeights={waveHeights} seconds={recSeconds} onStop={stopRecording} photo={photo} fmtSeconds={fmtSeconds} liveFinal={liveFinal} liveInterim={liveInterim} speechStatus={speechStatus} />}
       {step === 'voice-done'   && audio && <VoiceDoneStep audio={audio} seconds={audio.seconds} onAnalyze={startAnalysis} onRerecord={() => { setAudio(null); setWhisperText(''); startRecording() }} onBack={() => setStep('voice')} fmtSeconds={fmtSeconds} whisperLoading={whisperLoading} whisperText={whisperText} />}
       {step === 'processing'   && <ProcessingStep  procIdx={procIdx} doneProc={doneProc} photo={photo} procSteps={PROC_STEPS} />}
-      {step === 'result'       && aiResult && <ResultStep aiResult={aiResult} editName={editName} setEditName={setEditName} editCategory={editCategory} setEditCategory={setEditCategory} descLang={descLang} setDescLang={setDescLang} photo={photo} nameEditing={nameEditing} setNameEditing={setNameEditing} onContinue={() => setStep('price')} onBack={() => setStep(audio ? 'voice-done' : photo ? 'photo-preview' : 'intro')} />}
+      {step === 'result'       && aiResult && <ResultStep aiResult={aiResult} editName={editName} setEditName={setEditName} descLang={descLang} setDescLang={setDescLang} photo={photo} nameEditing={nameEditing} setNameEditing={setNameEditing} onContinue={() => setStep('price')} onBack={() => setStep(audio ? 'voice-done' : photo ? 'photo-preview' : 'intro')} />}
       {step === 'price'        && aiResult && <PriceStep   aiResult={aiResult} price={price} setPrice={setPrice} onConfirm={() => setStep('done')} onBack={() => setStep('result')} />}
-      {step === 'done'         && aiResult && <DoneStep     aiResult={aiResult} photo={photo} price={price} editName={editName} editCategory={editCategory} onClose={onClose} />}
+      {step === 'done'         && aiResult && <DoneStep     aiResult={aiResult} photo={photo} price={price} editName={editName} onClose={onClose} />}
     </div>
   )
 }
@@ -429,10 +433,7 @@ function CameraStep({ cameraStreamRef, onCapture, onClose, onFallback }) {
     setError(null)
 
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError(lang === 'ar'
-        ? "هذا المتصفح لا يدعم الوصول إلى الكاميرا. استخدم Chrome أو Safari."
-        : "Ce navigateur ne supporte pas l'accès à la caméra. Utilisez Chrome ou Safari."
-      )
+      setError(t('capture.err.browser'))
       return
     }
 
@@ -444,10 +445,8 @@ function CameraStep({ cameraStreamRef, onCapture, onClose, onFallback }) {
         stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
       } catch (err) {
         const msg = err.name === 'NotAllowedError'
-          ? (lang === 'ar'
-            ? "تم رفض الوصول. سمح بالكاميرا في إعدادات المتصفح ثم أعد المحاولة."
-            : "Accès refusé. Autorisez la caméra dans les paramètres du navigateur puis réessayez.")
-          : (lang === 'ar' ? `الكاميرا غير متاحة: ${err.message}` : `Caméra indisponible : ${err.message}`)
+          ? t('capture.err.denied')
+          : t('capture.err.unavail') + err.message
         setError(msg)
         return
       }
@@ -564,16 +563,16 @@ function PhotoPreviewStep({ photo, enhancedPhoto, enhancing, onContinue, onRetak
             <div style={{ background: 'rgba(232,169,74,0.9)', backdropFilter: 'blur(8px)', borderRadius: 'var(--radius-full)', padding: '6px 14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <div style={{ width: '10px', height: '10px', borderRadius: '50%', border: '2px solid white', borderTop: '2px solid transparent', animation: 'spin 0.7s linear infinite' }} />
               <span style={{ fontFamily: bodyFont, fontWeight: 600, fontSize: '12px', color: 'white' }}>
-                ✦ Amélioration IA…
+                {t('capture.enhance.loading')}
               </span>
             </div>
           ) : enhancedPhoto ? (
             <div style={{ display: 'flex', gap: '6px' }}>
               <button onClick={() => setShowEnhanced(false)} style={{ background: showEnhanced ? 'rgba(0,0,0,0.5)' : 'rgba(76,175,122,0.9)', backdropFilter: 'blur(8px)', border: 'none', borderRadius: 'var(--radius-full)', padding: '6px 12px', fontFamily: bodyFont, fontWeight: 600, fontSize: '11px', color: 'white', cursor: 'pointer' }}>
-                Original
+                {t('capture.enhance.original')}
               </button>
               <button onClick={() => setShowEnhanced(true)} style={{ background: showEnhanced ? 'rgba(212,105,42,0.95)' : 'rgba(0,0,0,0.5)', backdropFilter: 'blur(8px)', border: 'none', borderRadius: 'var(--radius-full)', padding: '6px 12px', fontFamily: bodyFont, fontWeight: 600, fontSize: '11px', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                ✦ IA Enhanced
+                {t('capture.enhance.enhanced')}
               </button>
             </div>
           ) : (
@@ -591,7 +590,7 @@ function PhotoPreviewStep({ photo, enhancedPhoto, enhancing, onContinue, onRetak
         {/* Enhanced label overlay */}
         {showEnhanced && enhancedPhoto && (
           <div style={{ position: 'absolute', bottom: '16px', left: '50%', transform: 'translateX(-50%)', background: 'rgba(212,105,42,0.85)', backdropFilter: 'blur(8px)', borderRadius: 'var(--radius-full)', padding: '4px 14px', fontFamily: bodyFont, fontSize: '11px', fontWeight: 600, color: 'white', whiteSpace: 'nowrap' }}>
-            ✦ Image améliorée par NVIDIA FLUX — utilisée pour la boutique
+            {t('capture.enhance.label')}
           </div>
         )}
       </div>
@@ -637,7 +636,7 @@ function VoiceStep({ photo, onRecord, onBack }) {
         )}
 
         <div style={{ fontFamily: "'Noto Sans Arabic', sans-serif", fontWeight: 700, fontSize: '30px', color: 'var(--text-primary)', direction: 'rtl', textAlign: 'center', marginBottom: '6px' }}>
-          تحدث الآن
+          {t('capture.speak.darija')}
         </div>
         <div style={{ fontFamily: bodyFont, fontWeight: 600, fontSize: '16px', color: 'var(--text-primary)', textAlign: 'center', marginBottom: '10px' }}>
           {t('capture.speak')}
@@ -665,11 +664,11 @@ function RecordingStep({ waveHeights, seconds, onStop, photo, fmtSeconds, liveFi
   const hasText = liveFinal || liveInterim
 
   const statusHint = () => {
-    if (speechStatus === 'unsupported') return { text: 'Utilisez Chrome pour la transcription en direct', color: 'var(--text-faint)' }
-    if (speechStatus?.startsWith('error:not-allowed')) return { text: 'Accès micro refusé pour la transcription', color: '#E05555' }
-    if (speechStatus?.startsWith('error:network')) return { text: 'Connexion requise pour la transcription', color: '#E05555' }
+    if (speechStatus === 'unsupported') return { text: t('capture.rec.hint.unsupported'), color: 'var(--text-faint)' }
+    if (speechStatus?.startsWith('error:not-allowed')) return { text: t('capture.rec.hint.denied'), color: '#E05555' }
+    if (speechStatus?.startsWith('error:network')) return { text: t('capture.rec.hint.network'), color: '#E05555' }
     if (speechStatus?.startsWith('error:')) return { text: speechStatus.replace('error:', '⚠ '), color: '#E05555' }
-    if (speechStatus === 'active' && !hasText) return { text: '🎙 Enregistrement en cours — transcription Darija après l\'arrêt', color: 'var(--text-faint)' }
+    if (speechStatus === 'active' && !hasText) return { text: t('capture.rec.hint.active'), color: 'var(--text-faint)' }
     return null
   }
   const hint = statusHint()
@@ -750,7 +749,7 @@ function VoiceDoneStep({ audio, seconds, onAnalyze, onRerecord, onBack, fmtSecon
                 ))}
               </div>
               <span style={{ fontFamily: bodyFont, fontSize: '12px', color: 'var(--accent-secondary)' }}>
-                Gemini transcrit votre Darija…
+                {t('capture.transcribing.gemini')}
               </span>
             </div>
           )}
@@ -788,7 +787,7 @@ function ProcessingStep({ procIdx, doneProc, photo, procSteps }) {
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
-      <div style={{ fontFamily: "'Playfair Display', serif", fontWeight: 700, fontSize: '24px', color: 'var(--accent-secondary)', marginBottom: '4px' }}>Tiziri</div>
+      <div style={{ fontFamily: "'Playfair Display', serif", fontWeight: 700, fontSize: '24px', color: 'var(--accent-secondary)', marginBottom: '4px' }}>SawtCoop</div>
       <div style={{ fontFamily: bodyFont, fontWeight: 500, fontSize: '11px', color: 'var(--text-muted)', letterSpacing: lang === 'ar' ? 0 : '0.06em', textTransform: lang === 'ar' ? 'none' : 'uppercase', marginBottom: '32px' }}>
         {t('capture.aiProcessing')}
       </div>
@@ -829,16 +828,11 @@ function ProcessingStep({ procIdx, doneProc, photo, procSteps }) {
   )
 }
 
-const CATEGORIES = ['Miel', 'Argan', 'Herbes', 'Céréales', 'Artisanat', 'Cosmétique', 'Textile', 'Amlou']
-
-const CAT_EMOJI = { Miel: '🍯', Argan: '🫒', Herbes: '🌿', Céréales: '🌾', Artisanat: '🧺', Cosmétique: '✨', Textile: '🧵', Amlou: '🥜' }
-
 // ── Step: Result ──────────────────────────────────────────────────────────────
-function ResultStep({ aiResult, editName, setEditName, editCategory, setEditCategory, descLang, setDescLang, photo, nameEditing, setNameEditing, onContinue, onBack }) {
+function ResultStep({ aiResult, editName, setEditName, descLang, setDescLang, photo, nameEditing, setNameEditing, onContinue, onBack }) {
   const { t, lang } = useLang()
   const bodyFont = lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Inter', sans-serif"
   const desc = descLang === 'FR' ? aiResult.descriptionFR : descLang === 'AR' ? aiResult.descriptionAR : aiResult.descriptionEN
-  const [pickingCat, setPickingCat] = useState(false)
 
   return (
     <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
@@ -868,31 +862,6 @@ function ResultStep({ aiResult, editName, setEditName, editCategory, setEditCate
           <button onClick={() => setNameEditing(true)} style={{ ...iconBtnStyle, flexShrink: 0 }}>
             <Edit2 size={15} color="var(--text-muted)" />
           </button>
-        </div>
-
-        {/* Category picker */}
-        <div style={{ marginBottom: '16px' }}>
-          <div style={{ fontFamily: bodyFont, fontWeight: 500, fontSize: '11px', color: 'var(--text-faint)', textTransform: lang === 'ar' ? 'none' : 'uppercase', letterSpacing: lang === 'ar' ? 0 : '0.05em', marginBottom: '8px' }}>
-            {lang === 'ar' ? 'الفئة' : 'Catégorie'} · {lang === 'ar' ? 'اضغط للتغيير' : 'Appuyer pour modifier'}
-          </div>
-          {!pickingCat ? (
-            <button onClick={() => setPickingCat(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'var(--accent-primary)', border: 'none', borderRadius: 'var(--radius-full)', padding: '7px 14px', cursor: 'pointer', fontFamily: bodyFont, fontWeight: 600, fontSize: '13px', color: 'white' }}>
-              <span>{CAT_EMOJI[editCategory] || '📦'}</span>
-              <span>{t(`cat.${editCategory}`) || editCategory}</span>
-              <Edit2 size={11} color="rgba(255,255,255,0.8)" />
-            </button>
-          ) : (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-              {CATEGORIES.map(c => (
-                <button key={c} onClick={() => { setEditCategory(c); setPickingCat(false) }}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', background: c === editCategory ? 'var(--accent-primary)' : 'var(--bg-elevated)', border: `1px solid ${c === editCategory ? 'var(--accent-primary)' : 'var(--border-default)'}`, borderRadius: 'var(--radius-full)', padding: '7px 14px', cursor: 'pointer', fontFamily: bodyFont, fontWeight: c === editCategory ? 600 : 400, fontSize: '13px', color: c === editCategory ? 'white' : 'var(--text-secondary)', transition: 'all 150ms ease' }}>
-                  <span>{CAT_EMOJI[c]}</span>
-                  <span>{t(`cat.${c}`) || c}</span>
-                  {c === editCategory && <Check size={11} />}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
 
         {/* Region + organic badges */}
@@ -951,7 +920,7 @@ function PriceStep({ aiResult, price, setPrice, onConfirm, onBack }) {
           {price}
         </div>
         <div style={{ fontFamily: bodyFont, fontWeight: 400, fontSize: '16px', color: 'var(--text-muted)', marginBottom: '24px' }}>
-          DH / {aiResult.priceUnit || (lang === 'ar' ? 'وحدة' : 'unité')}
+          DH / {aiResult.priceUnit || t('capture.price.unit')}
         </div>
 
         <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-lg)', padding: '16px', width: '100%', maxWidth: '340px', marginBottom: '32px', fontFamily: bodyFont, fontWeight: 400, fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.7, textAlign: 'center' }}>
@@ -974,7 +943,7 @@ function PriceStep({ aiResult, price, setPrice, onConfirm, onBack }) {
 }
 
 // ── Step: Done ────────────────────────────────────────────────────────────────
-function DoneStep({ aiResult, photo, price, editName, editCategory, onClose }) {
+function DoneStep({ aiResult, photo, price, editName, onClose }) {
   const { t, lang } = useLang()
   const bodyFont  = lang === 'ar' ? "'Noto Sans Arabic', sans-serif" : "'Inter', sans-serif"
   const [igCopied, setIgCopied] = useState(false)
@@ -991,7 +960,7 @@ function DoneStep({ aiResult, photo, price, editName, editCategory, onClose }) {
     '',
     ...pointsForts.map(p => `✅ ${p}`),
     '',
-    `💰 Prix : ${price} DH / ${aiResult.priceUnit || 'unité'}`,
+    `💰 Prix : ${price} DH / ${aiResult.priceUnit || t('capture.price.unit')}`,
     appelAction ? `📲 ${appelAction}` : '',
     '',
     hashtags,
@@ -1029,19 +998,14 @@ function DoneStep({ aiResult, photo, price, editName, editCategory, onClose }) {
         <button onClick={onClose} style={{ position: 'absolute', top: '52px', right: '20px', ...iconBtnStyle }}>
           <X size={18} color="white" />
         </button>
-        {/* Category + region badges */}
-        <div style={{ position: 'absolute', bottom: '16px', left: '20px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-          <div style={{ background: 'rgba(76,175,122,0.9)', backdropFilter: 'blur(8px)', borderRadius: 'var(--radius-full)', padding: '5px 14px' }}>
-            <span style={{ fontFamily: bodyFont, fontWeight: 600, fontSize: '12px', color: 'white' }}>
-              {CAT_EMOJI[editCategory] || '📦'} {editCategory || aiResult.category}
-            </span>
-          </div>
-          {aiResult.isOrganic && (
-            <div style={{ background: 'rgba(76,175,122,0.7)', backdropFilter: 'blur(8px)', borderRadius: 'var(--radius-full)', padding: '5px 12px' }}>
+        {/* Organic badge */}
+        {aiResult.isOrganic && (
+          <div style={{ position: 'absolute', bottom: '16px', left: '20px' }}>
+            <div style={{ background: 'rgba(76,175,122,0.9)', backdropFilter: 'blur(8px)', borderRadius: 'var(--radius-full)', padding: '5px 12px' }}>
               <span style={{ fontFamily: bodyFont, fontWeight: 600, fontSize: '12px', color: 'white' }}>🌿 Bio</span>
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       <div style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
@@ -1088,7 +1052,7 @@ function DoneStep({ aiResult, photo, price, editName, editCategory, onClose }) {
             {price} DH
           </span>
           <span style={{ fontFamily: bodyFont, fontSize: '13px', color: 'var(--text-muted)' }}>
-            / {aiResult.priceUnit || 'unité'}
+            / {aiResult.priceUnit || t('capture.price.unit')}
           </span>
         </div>
 
@@ -1113,17 +1077,17 @@ function DoneStep({ aiResult, photo, price, editName, editCategory, onClose }) {
 
         {/* Share section */}
         <div style={{ fontFamily: bodyFont, fontWeight: 700, fontSize: '11px', color: 'var(--text-muted)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-          Partager
+          {t('capture.share.title')}
         </div>
 
         <button onClick={openWhatsApp} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', width: '100%', padding: '15px', background: '#25D366', border: 'none', borderRadius: 'var(--radius-full)', cursor: 'pointer', fontFamily: bodyFont, fontWeight: 600, fontSize: '14px', color: 'white', boxShadow: '0 4px 12px rgba(37,211,102,0.25)' }}>
           <span style={{ fontSize: '18px' }}>📱</span>
-          Partager sur WhatsApp
+          {t('capture.share.whatsapp')}
         </button>
 
         <button onClick={copyInstagram} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', width: '100%', padding: '15px', background: igCopied ? 'var(--success-muted)' : 'var(--bg-elevated)', border: `1.5px solid ${igCopied ? 'var(--success)' : 'var(--border-default)'}`, borderRadius: 'var(--radius-full)', cursor: 'pointer', fontFamily: bodyFont, fontWeight: 600, fontSize: '14px', color: igCopied ? 'var(--success)' : 'var(--text-primary)', transition: 'all 200ms ease' }}>
           {igCopied ? <Check size={16} /> : <span style={{ fontSize: '16px' }}>📸</span>}
-          {igCopied ? 'Copié !' : 'Copier caption Instagram'}
+          {igCopied ? t('capture.share.ig.copied') : t('capture.share.ig.copy')}
         </button>
 
         <button onClick={onClose} style={{ ...btnSecondary }}>

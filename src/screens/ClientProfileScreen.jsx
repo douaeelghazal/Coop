@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { LogOut } from 'lucide-react'
 import { useLang } from '../contexts/LangContext'
+import { useAuth } from '../contexts/AuthContext'
 
 const FAKE_ORDERS = [
   { id: 'CMD-2024-018', product: 'Miel de Thym Pur', coop: 'Coop. Amal', amount: '150 DH', statusKey: 'profile.status.delivered', date: '12 jan' },
@@ -8,9 +10,11 @@ const FAKE_ORDERS = [
 ]
 
 export default function ClientProfileScreen({ onSwitchMode }) {
-  const { t, lang, setLang } = useLang()
+  const { t, lang, cycleLang } = useLang()
+  const { user } = useAuth()
   const arabicFont = "'Noto Sans Arabic', sans-serif"
   const bodyFont = lang === 'ar' ? arabicFont : "'Inter', sans-serif"
+  const displayName = user?.fullName || user?.email?.split('@')[0] || 'Client'
 
   const statusColor = {
     'profile.status.delivered': 'var(--success)',
@@ -26,20 +30,31 @@ export default function ClientProfileScreen({ onSwitchMode }) {
           <h1 style={{ fontFamily: lang === 'ar' ? arabicFont : "'Playfair Display', serif", fontWeight: 600, fontSize: '24px', color: 'var(--text-primary)' }}>
             {t('profile.title')}
           </h1>
-          {/* Language toggle */}
-          <button
-            onClick={() => setLang(lang === 'fr' ? 'ar' : 'fr')}
-            style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-full)', padding: '6px 14px', fontFamily: bodyFont, fontWeight: 600, fontSize: '13px', color: 'var(--accent-secondary)', cursor: 'pointer', transition: 'all 200ms ease' }}
-          >
-            {t('lang.switch')}
-          </button>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button
+              onClick={cycleLang}
+              style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-full)', padding: '6px 14px', fontFamily: bodyFont, fontWeight: 600, fontSize: '13px', color: 'var(--accent-secondary)', cursor: 'pointer', transition: 'all 200ms ease' }}
+            >
+              {t('lang.switch')}
+            </button>
+            {onSwitchMode && (
+              <button
+                onClick={onSwitchMode}
+                title="Déconnexion"
+                style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-full)', padding: '7px 10px', display: 'flex', alignItems: 'center', gap: '5px', cursor: 'pointer' }}
+              >
+                <LogOut size={13} color="var(--text-muted)" />
+                <span style={{ fontFamily: bodyFont, fontSize: '12px', color: 'var(--text-muted)' }}>Quitter</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Avatar card */}
         <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-xl)', padding: '20px', display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '24px' }}>
           <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'linear-gradient(135deg, #D4692A, #E8A94A)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '22px', flexShrink: 0 }}>👤</div>
           <div>
-            <div style={{ fontFamily: "'Inter', sans-serif", fontWeight: 600, fontSize: '16px', color: 'var(--text-primary)', marginBottom: '4px' }}>Youssef M.</div>
+            <div style={{ fontFamily: "'Inter', sans-serif", fontWeight: 600, fontSize: '16px', color: 'var(--text-primary)', marginBottom: '4px' }}>{displayName}</div>
             <div style={{ fontFamily: bodyFont, fontWeight: 400, fontSize: '13px', color: 'var(--text-muted)' }}>{t('profile.role')}</div>
           </div>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: '16px' }}>

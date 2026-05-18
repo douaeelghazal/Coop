@@ -1,61 +1,28 @@
-import { GoogleGenerativeAI } from '@google/generative-ai'
+// ── Cache statut backend ──────────────────────────────────────────────────────
+let _status = { gemini: false, hf: false, nvidia: false }
 
-const KEY = import.meta.env.VITE_GEMINI_API_KEY
-const PLACEHOLDER = 'YOUR_GEMINI_API_KEY_HERE'
-
-let genAI = null
-if (KEY && KEY !== PLACEHOLDER) {
+export async function initStatus() {
   try {
-    genAI = new GoogleGenerativeAI(KEY)
-  } catch (e) {
-    console.warn('[Tiziri] Gemini init failed:', e.message)
+    const res = await fetch('/api/status')
+    _status = await res.json()
+  } catch {
+    // backend non démarré — toutes les features désactivées
   }
 }
 
-// ── Prompt ──────────────────────────────────────────────────────────────────
-const SYSTEM_PROMPT = `You are the AI engine of Tiziri, a marketplace for Moroccan rural cooperatives.
-A cooperative member has submitted a product photo and/or a voice note recorded in Moroccan Darija (دارجة).
+export const hasRealKey     = () => _status.gemini
+export const hasHFToken     = () => _status.hf
+export const hasStabilityKey = () => _status.stability
 
-Analyze both inputs and create a professional product listing for a mobile e-commerce platform.
-
-Rules:
-- Product name: concise, 2-5 words, in French
-- Descriptions must highlight rural/artisanal Moroccan origin; warm, professional tone
-- Suggested price in Moroccan Dirhams (DH) — reflect fair trade value
-- If audio present, transcribe Darija into Arabic script; also provide French translation
-- Category must be exactly one of: Miel, Argan, Herbes, Céréales, Artisanat, Cosmétique, Textile, Amlou
-- region must be exactly one of: Haut Atlas, Souss, Rif, Moyen Atlas, Marrakech, Draa
-
-Return ONLY valid JSON — no markdown, no code blocks, no explanation outside the JSON:
-{
-  "productName": "string (French name, 2-5 words)",
-  "titreAR": "string (Arabic name, max 8 words)",
-  "category": "string",
-  "darijaTranscript": "string (Arabic script, empty string if no audio)",
-  "darijaTranslation": "string (French translation, empty string if no audio)",
-  "descriptionFR": "string (2-3 sentences, warm poetic tone)",
-  "descriptionAR": "string (2-3 sentences, Modern Standard Arabic)",
-  "descriptionEN": "string (2-3 sentences)",
-  "pointsForts": ["selling point 1 in French", "selling point 2 in French", "selling point 3 in French"],
-  "appelAction": "string (call to action in French, max 15 words)",
-  "hashtags": ["#tag1", "#tag2", "#tag3", "#tag4", "#tag5"],
-  "suggestedPrice": 0,
-  "priceUnit": "pot|kg|litre|pièce|sachet|flacon",
-  "priceReasoning": "string (1 sentence in French)",
-  "isOrganic": false,
-  "region": "string"
-}`
-
-// ── Mock data (used when API key is absent) ──────────────────────────────────
+// ── Mock data (retourné par le backend quand pas de clé Gemini) ───────────────
 export const MOCK_RESULT = {
   productName: 'Miel de Thym Sauvage',
   titreAR: 'عسل الزعتر البري',
-  category: 'Miel',
   darijaTranscript: 'هذا عسل الزعتر البري، خالص من الجبل، كيلو واحد',
-  darijaTranslation: 'C\'est du miel de thym sauvage, pur, de la montagne, un kilo',
-  descriptionFR: 'Un miel d\'exception récolté à la main dans les ruchers sauvages des montagnes du Rif. Sa texture cristalline et son arôme herbacé intense témoignent d\'une qualité artisanale sans compromis, certifiée sans additifs.',
+  darijaTranslation: "C'est du miel de thym sauvage, pur, de la montagne, un kilo",
+  descriptionFR: "Un miel d'exception récolté à la main dans les ruchers sauvages des montagnes du Rif. Sa texture cristalline et son arôme herbacé intense témoignent d'une qualité artisanale sans compromis, certifiée sans additifs.",
   descriptionAR: 'عسل استثنائي يُجمع يدويًا من خلايا النحل البرية في جبال الريف. قوامه الكريستالي وعطره العشبي المكثف يشهدان على جودة حرفية أصيلة، خالية من أي مواد مضافة.',
-  descriptionEN: 'An exceptional honey hand-harvested from wild hives in the Rif mountains. Its crystalline texture and intense herbal aroma attest to uncompromising artisanal quality — certified additive-free.',
+  descriptionEN: "An exceptional honey hand-harvested from wild hives in the Rif mountains. Its crystalline texture and intense herbal aroma attest to uncompromising artisanal quality — certified additive-free.",
   pointsForts: [
     'Récolté à la main dans les ruchers sauvages du Rif',
     'Pur, sans additifs ni conservateurs, certifié naturel',
@@ -70,55 +37,50 @@ export const MOCK_RESULT = {
   region: 'Rif',
 }
 
-// ── Darija transcription (audio only) ────────────────────────────────────────
+// ── Appels backend ────────────────────────────────────────────────────────────
 export async function transcribeDarija(audioBase64, audioMimeType) {
-  if (!genAI) return null
   try {
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash-lite' })
-    const cleanAudio = audioBase64.includes(',') ? audioBase64.split(',')[1] : audioBase64
-    const result = await model.generateContent([
-      { text: 'Transcris exactement ce que dit cette personne en Darija marocain (دارجة). Garde les mots français tels quels. Réponds UNIQUEMENT avec la transcription, rien d\'autre.' },
-      { inlineData: { mimeType: audioMimeType, data: cleanAudio } },
-    ])
-    return result.response.text().trim() || null
-  } catch (e) {
-    console.warn('[Tiziri] Darija transcription failed:', e.message)
+    const res = await fetch('/api/transcribe-darija', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audioBase64: cleanBase64(audioBase64), audioMimeType }),
+    })
+    if (!res.ok) return null
+    const { text } = await res.json()
+    return text || null
+  } catch {
     return null
   }
 }
 
-// ── Core API call ─────────────────────────────────────────────────────────────
-export async function analyzeProduct({ imageBase64, imageMimeType, audioBase64, audioMimeType }) {
-  if (!genAI) {
-    // Graceful mock: realistic delay so the animation plays
-    await sleep(3400)
-    return MOCK_RESULT
-  }
-
-  const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash-lite' })
-
-  const parts = [{ text: SYSTEM_PROMPT }]
-
-  if (imageBase64 && imageMimeType) {
-    parts.push({ inlineData: { mimeType: imageMimeType, data: imageBase64 } })
-  }
-  if (audioBase64 && audioMimeType) {
-    // Strip data URL prefix if accidentally included
-    const cleanAudio = audioBase64.includes(',') ? audioBase64.split(',')[1] : audioBase64
-    parts.push({ inlineData: { mimeType: audioMimeType, data: cleanAudio } })
-  }
-
-  const result = await model.generateContent(parts)
-  const raw = result.response.text()
-
-  // Robust JSON extraction — handles occasional markdown fencing
-  const jsonMatch = raw.match(/\{[\s\S]*\}/)
-  if (!jsonMatch) throw new Error('Réponse IA invalide — format JSON attendu')
-
-  return JSON.parse(jsonMatch[0])
+// Clean base64: remove data URL prefix, trim whitespace
+function cleanBase64(b64) {
+  if (!b64) return b64
+  // Remove data URL prefix if present
+  const cleaned = b64.includes(',') ? b64.split(',')[1] : b64
+  // Remove all whitespace and newlines
+  return cleaned.replace(/\s/g, '')
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+export async function analyzeProduct({ imageBase64, imageMimeType, audioBase64, audioMimeType }) {
+  const res = await fetch('/api/analyze', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      imageBase64: cleanBase64(imageBase64),
+      imageMimeType,
+      audioBase64: cleanBase64(audioBase64),
+      audioMimeType,
+    }),
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: 'Erreur serveur' }))
+    throw new Error(err.error || 'Erreur serveur')
+  }
+  return res.json()
+}
+
+// ── Utilitaires ───────────────────────────────────────────────────────────────
 export function blobToBase64(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -132,5 +94,3 @@ export function blobToBase64(blob) {
 }
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
-export const hasRealKey = () => Boolean(KEY && KEY !== PLACEHOLDER)

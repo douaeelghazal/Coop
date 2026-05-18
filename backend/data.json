@@ -1,0 +1,39 @@
+{
+  "users": [
+    {
+      "id": 1,
+      "email": "coop@amal.ma",
+      "password": "$2b$10$5l8LCplP0UNHpR9.p26gauc.lWRsSUb88HXsqArCJImL/6U8p1TtC",
+      "type": "coop",
+      "createdAt": "2026-05-18T01:04:28.926Z"
+    },
+    {
+      "id": 2,
+      "email": "youssef@test.ma",
+      "password": "$2b$10$HJD70lIyo1C65ZYsnEuZLuJwB6/8..xsqPlbHDdqrkHytF/zKM7bu",
+      "type": "client",
+      "createdAt": "2026-05-18T01:25:48.311Z"
+    }
+  ],
+  "coop_profiles": [
+    {
+      "id": 1,
+      "userId": 1,
+      "cooperativeName": "Coopérative Amal",
+      "representativeName": "Fatima Zahra",
+      "region": "Rif",
+      "phone": "+212 612345678",
+      "createdAt": "2026-05-18T01:04:28.932Z"
+    }
+  ],
+  "client_profiles": [
+    {
+      "id": 1,
+      "userId": 2,
+      "fullName": "Youssef Amrani",
+      "phone": "+212612345678",
+      "city": "Casablanca",
+      "createdAt": "2026-05-18T01:25:48.318Z"
+    }
+  ]
+}

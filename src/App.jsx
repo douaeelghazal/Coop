@@ -9,13 +9,19 @@ import CartScreen from './screens/CartScreen'
 import OrderNotificationScreen from './screens/OrderNotificationScreen'
 import ModeSelectScreen from './screens/ModeSelectScreen'
 import ClientProfileScreen from './screens/ClientProfileScreen'
+import AuthScreen from './screens/AuthScreen'
+import AdminScreen from './screens/AdminScreen'
 import BottomNav from './components/BottomNav'
 import { LangProvider, useLang } from './contexts/LangContext'
 import { CartProvider } from './contexts/CartContext'
+import { AuthProvider, useAuth } from './contexts/AuthContext'
 
 function AppInner() {
   const { lang } = useLang()
+  const { isAuthenticated, user, logout } = useAuth()
   const [userMode, setUserMode]           = useState(null)
+  const [pendingMode, setPendingMode]     = useState(null)  // mode waiting for auth
+  const [adminMode, setAdminMode]         = useState(false) // admin login or dashboard
   const [screen, setScreen]               = useState('home')
   const [prevScreen, setPrevScreen]       = useState('home')
   const [visible, setVisible]             = useState(true)
@@ -33,6 +39,14 @@ function AppInner() {
   }
 
   const selectMode = (mode) => {
+    if (!isAuthenticated) {
+      setPendingMode(mode)
+      return
+    }
+    enterMode(mode)
+  }
+
+  const enterMode = (mode) => {
     setUserMode(mode)
     const initial = mode === 'coop' ? 'dashboard' : 'home'
     setScreen(initial)
@@ -40,10 +54,23 @@ function AppInner() {
     setVisible(true)
   }
 
+  const handleAuthSuccess = (authedUser) => {
+    const mode = pendingMode || authedUser.type
+    setPendingMode(null)
+    enterMode(mode)
+  }
+
   const resetMode = () => {
     setUserMode(null)
+    setPendingMode(null)
+    setAdminMode(false)
     setScreen('home')
     setPrevScreen('home')
+    logout()
+  }
+
+  const handleAdminAuthSuccess = (authedUser) => {
+    if (authedUser.type === 'admin') setAdminMode(true)
   }
 
   const handleProductClick = (product) => {
@@ -67,9 +94,30 @@ function AppInner() {
       <div style={{ position: 'relative', width: '100%', maxWidth: '430px', height: '100%', background: 'var(--bg-deep)', overflow: 'hidden', boxShadow: '0 0 80px rgba(212,105,42,0.08)' }}>
 
         {/* Mode selection */}
-        {!userMode && (
+        {!userMode && !pendingMode && !adminMode && (
           <div style={{ position: 'absolute', inset: 0, overflowY: 'auto' }}>
-            <ModeSelectScreen onSelectMode={selectMode} />
+            <ModeSelectScreen
+              onSelectMode={selectMode}
+              onAdminAccess={() => setPendingMode('admin')}
+            />
+          </div>
+        )}
+
+        {/* Auth screen — shown after mode is chosen but user not logged in */}
+        {!userMode && !adminMode && pendingMode && (
+          <div style={{ position: 'absolute', inset: 0, overflowY: 'auto' }}>
+            <AuthScreen
+              mode={pendingMode === 'admin' ? 'admin' : pendingMode}
+              onSuccess={pendingMode === 'admin' ? handleAdminAuthSuccess : handleAuthSuccess}
+              onBack={() => setPendingMode(null)}
+            />
+          </div>
+        )}
+
+        {/* Admin dashboard */}
+        {adminMode && (
+          <div style={{ position: 'absolute', inset: 0, overflowY: 'auto' }}>
+            <AdminScreen onLogout={resetMode} />
           </div>
         )}
 
@@ -104,9 +152,11 @@ function AppInner() {
 export default function App() {
   return (
     <LangProvider>
-      <CartProvider>
-        <AppInner />
-      </CartProvider>
+      <AuthProvider>
+        <CartProvider>
+          <AppInner />
+        </CartProvider>
+      </AuthProvider>
     </LangProvider>
   )
 }

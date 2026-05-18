@@ -4,12 +4,12 @@ const CartContext = createContext(null)
 
 export function CartProvider({ children }) {
   const [cart, setCart] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('tiziri_cart') || '[]') }
+    try { return JSON.parse(localStorage.getItem('sawtcoop_cart') || '[]') }
     catch { return [] }
   })
 
   useEffect(() => {
-    localStorage.setItem('tiziri_cart', JSON.stringify(cart))
+    localStorage.setItem('sawtcoop_cart', JSON.stringify(cart))
   }, [cart])
 
   const addToCart = (product, qty = 1) => {

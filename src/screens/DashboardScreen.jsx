@@ -1,17 +1,18 @@
 import { useState, useEffect, useRef } from 'react'
-import { Bell, Camera, Mic, Check } from 'lucide-react'
+import { Bell, Camera, Mic, Check, LogOut } from 'lucide-react'
 import { useLang } from '../contexts/LangContext'
+import { useAuth } from '../contexts/AuthContext'
 
 const ORDERS = [
-  { id: 1, img: 'https://images.unsplash.com/photo-1587049352846-4a222e784d38?w=100&q=80', name: 'Miel de Thym Pur', ref: 'CMD-2024-001 · 14 jan', amount: '300 DH', status: 'pending' },
-  { id: 2, img: 'https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?w=100&q=80', name: "Huile d'Argan Vierge", ref: 'CMD-2024-002 · 13 jan', amount: '440 DH', status: 'active' },
-  { id: 3, img: 'https://images.unsplash.com/photo-1547592180-85f173990554?w=100&q=80', name: 'Couscous Artisanal', ref: 'CMD-2024-003 · 12 jan', amount: '160 DH', status: 'delivered' },
+  { id: 1, img: 'https://images.unsplash.com/photo-1558642452-9d2a7deb7f62?w=100&q=80', name: 'Miel de Thym Pur', ref: 'CMD-2024-001 · 14 jan', amount: '300 DH', status: 'pending' },
+  { id: 2, img: 'https://images.unsplash.com/photo-1611070614512-1014d90a4a96?w=100&q=80', name: "Huile d'Argan Vierge", ref: 'CMD-2024-002 · 13 jan', amount: '440 DH', status: 'active' },
+  { id: 3, img: 'https://images.unsplash.com/photo-1574484284002-952d92456975?w=100&q=80', name: 'Couscous Artisanal', ref: 'CMD-2024-003 · 12 jan', amount: '160 DH', status: 'delivered' },
 ]
 
 const MY_PRODUCTS = [
-  { id: 1, img: 'https://images.unsplash.com/photo-1587049352846-4a222e784d38?w=200&q=80', name: 'Miel Thym', price: '150 DH' },
-  { id: 2, img: 'https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?w=200&q=80', name: 'Huile Argan', price: '220 DH' },
-  { id: 3, img: 'https://images.unsplash.com/photo-1547592180-85f173990554?w=200&q=80', name: 'Couscous', price: '80 DH' },
+  { id: 1, img: 'https://images.unsplash.com/photo-1558642452-9d2a7deb7f62?w=200&q=80', name: 'Miel Thym', price: '150 DH' },
+  { id: 2, img: 'https://images.unsplash.com/photo-1611070614512-1014d90a4a96?w=200&q=80', name: 'Huile Argan', price: '220 DH' },
+  { id: 3, img: 'https://images.unsplash.com/photo-1574484284002-952d92456975?w=200&q=80', name: 'Couscous', price: '80 DH' },
 ]
 
 function useCountUp(target, duration = 800) {
@@ -39,8 +40,10 @@ function useCountUp(target, duration = 800) {
 
 export default function DashboardScreen({ onShowNotification, onCapture, onSwitchMode }) {
   const { t, lang } = useLang()
+  const { user } = useAuth()
   const arabicFont = "'Noto Sans Arabic', sans-serif"
   const bodyFont = lang === 'ar' ? arabicFont : "'Inter', sans-serif"
+  const coopName = user?.cooperativeName || user?.representativeName || 'Ma Coopérative'
 
   const STATS = [
     { labelKey: 'dash.stats.orders',   value: 12, suffix: '', subKey: 'dash.stats.ordersToday' },
@@ -80,7 +83,7 @@ export default function DashboardScreen({ onShowNotification, onCapture, onSwitc
             {t('dash.greeting')}
           </div>
           <div style={{ fontFamily: bodyFont, fontWeight: 600, fontSize: '18px', color: 'var(--text-primary)' }}>
-            Coopérative Aït Benhaddou
+            {coopName}
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '4px' }}>
@@ -93,8 +96,11 @@ export default function DashboardScreen({ onShowNotification, onCapture, onSwitc
           {onSwitchMode && (
             <button
               onClick={onSwitchMode}
-              style={{ background: 'none', border: 'none', fontFamily: bodyFont, fontWeight: 400, fontSize: '11px', color: 'var(--text-faint)', cursor: 'pointer', padding: '4px' }}
-            >⇄</button>
+              title="Déconnexion"
+              style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-full)', padding: '7px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+            >
+              <LogOut size={14} color="var(--text-muted)" />
+            </button>
           )}
           <div style={{ position: 'relative', cursor: 'pointer' }}>
             <Bell size={22} color="var(--text-secondary)" />

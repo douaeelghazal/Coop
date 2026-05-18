@@ -4,19 +4,10 @@ import { useLang } from '../contexts/LangContext'
 
 const ZELLIGE = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><g fill="none" stroke="white" stroke-width="0.8"><polygon points="40,4 48,18 63,13 57,28 74,36 57,44 63,59 48,54 40,68 32,54 17,59 23,44 6,36 23,28 17,13 32,18"/><polygon points="40,20 46,30 57,26 53,37 63,42 53,47 57,58 46,54 40,62 34,54 23,58 27,47 17,42 27,37 23,26 34,30"/></g></svg>`)}")`
 
-const CATEGORY_KEYS = [
-  { icon: '🍯', key: 'Miel' },
-  { icon: '🫒', key: 'Argan' },
-  { icon: '🌿', key: 'Herbes' },
-  { icon: '🧺', key: 'Artisanat' },
-  { icon: '🌾', key: 'Céréales' },
-  { icon: '🥜', key: 'Amlou' },
-]
-
 const PRODUCTS = [
   {
     id: 1,
-    image: 'https://images.unsplash.com/photo-1587049352846-4a222e784d38?w=400&q=80',
+    image: 'https://images.unsplash.com/photo-1558642452-9d2a7deb7f62?w=400&q=80',
     coop: 'COOPÉRATIVE AMAL',
     name: 'Miel de Thym Pur',
     region: 'Haut Atlas',
@@ -25,7 +16,7 @@ const PRODUCTS = [
   },
   {
     id: 2,
-    image: 'https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?w=400&q=80',
+    image: 'https://images.unsplash.com/photo-1611070614512-1014d90a4a96?w=400&q=80',
     coop: 'COOPÉRATIVE TILILA',
     name: "Huile d'Argan Vierge",
     region: 'Souss',
@@ -35,7 +26,7 @@ const PRODUCTS = [
   },
   {
     id: 3,
-    image: 'https://images.unsplash.com/photo-1547592180-85f173990554?w=400&q=80',
+    image: 'https://images.unsplash.com/photo-1574484284002-952d92456975?w=400&q=80',
     coop: 'COOPÉRATIVE IZRI',
     name: 'Couscous Artisanal',
     region: 'Moyen Atlas',
@@ -46,7 +37,6 @@ const PRODUCTS = [
 
 export default function HomeScreen({ onProductClick, onSwitchMode }) {
   const { t, lang } = useLang()
-  const [activecat, setActivecat] = useState(0)
   const [favs, setFavs] = useState({})
 
   const toggleFav = (id, e) => {
@@ -94,7 +84,7 @@ export default function HomeScreen({ onProductClick, onSwitchMode }) {
             fontFamily: "'Playfair Display', serif",
             fontWeight: 700, fontSize: '24px',
             color: 'var(--accent-secondary)',
-          }}>Tiziri</span>
+          }}>SawtCoop</span>
           <div style={{
             display: 'flex', alignItems: 'center', gap: '6px',
             background: 'rgba(37,31,23,0.8)',
@@ -150,43 +140,6 @@ export default function HomeScreen({ onProductClick, onSwitchMode }) {
               {t('home.hero.coop')}
             </button>
           </div>
-        </div>
-      </div>
-
-      {/* ── Categories ── */}
-      <div style={{ padding: '28px 0 4px' }}>
-        <h2 style={{
-          fontFamily: lang === 'ar' ? arabicFont : "'Playfair Display', serif",
-          fontWeight: 500, fontSize: '18px',
-          color: 'var(--text-primary)',
-          padding: '0 24px', marginBottom: '14px',
-        }}>{t('home.categories')}</h2>
-
-        <div className="scroll-x" style={{ paddingLeft: '24px', gap: '10px' }}>
-          {CATEGORY_KEYS.map((cat, i) => (
-            <button
-              key={i}
-              onClick={() => setActivecat(i)}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: '8px',
-                background: activecat === i ? 'var(--accent-primary)' : 'var(--bg-card)',
-                border: `1px solid ${activecat === i ? 'var(--accent-primary)' : 'var(--border-default)'}`,
-                borderRadius: 'var(--radius-full)',
-                padding: '10px 18px',
-                cursor: 'pointer', transition: 'all 200ms ease',
-                whiteSpace: 'nowrap', flexShrink: 0,
-              }}
-            >
-              <span style={{ fontSize: '16px' }}>{cat.icon}</span>
-              <span style={{
-                fontFamily: bodyFont,
-                fontWeight: 500, fontSize: '14px',
-                color: activecat === i ? 'white' : 'var(--text-secondary)',
-                transition: 'color 200ms ease',
-              }}>{t(`cat.${cat.key}`)}</span>
-            </button>
-          ))}
-          <div style={{ minWidth: '24px', flexShrink: 0 }} />
         </div>
       </div>
 
