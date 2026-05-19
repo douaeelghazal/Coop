@@ -1,3 +1,5 @@
+import { cleanBase64 } from './mediaUtils.js'
+
 // ── Cache statut backend ──────────────────────────────────────────────────────
 let _status = { gemini: false, hf: false, nvidia: false }
 
@@ -51,15 +53,6 @@ export async function transcribeDarija(audioBase64, audioMimeType) {
   } catch {
     return null
   }
-}
-
-// Clean base64: remove data URL prefix, trim whitespace
-function cleanBase64(b64) {
-  if (!b64) return b64
-  // Remove data URL prefix if present
-  const cleaned = b64.includes(',') ? b64.split(',')[1] : b64
-  // Remove all whitespace and newlines
-  return cleaned.replace(/\s/g, '')
 }
 
 export async function analyzeProduct({ imageBase64, imageMimeType, audioBase64, audioMimeType }) {

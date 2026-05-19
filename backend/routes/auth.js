@@ -9,11 +9,17 @@ import {
 } from '../db.js'
 
 const router = Router()
-const JWT_SECRET = process.env.JWT_SECRET || 'sawtcoop-secret-change-me'
+
+if (!process.env.JWT_SECRET) {
+  console.error('[auth] FATAL: JWT_SECRET environment variable is not set.')
+  process.exit(1)
+}
+const JWT_SECRET = process.env.JWT_SECRET
 const REGIONS = ['Haut Atlas', 'Souss', 'Rif', 'Moyen Atlas', 'Marrakech', 'Draa']
 
-const ADMIN_EMAIL    = (process.env.ADMIN_EMAIL    || 'admin@sawtcoop.ma').toLowerCase()
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD  || 'SawtAdmin2026!'
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'admin@sawtcoop.ma').toLowerCase()
+// Hash admin password at startup so login uses timing-safe bcrypt.compare
+const ADMIN_HASH = process.env.ADMIN_PASSWORD ? bcrypt.hashSync(process.env.ADMIN_PASSWORD, 10) : null
 
 function makeToken(payload) {
   return jwt.sign(payload, JWT_SECRET, { expiresIn: '30d' })
@@ -96,8 +102,8 @@ router.post('/login', async (req, res) => {
     return res.status(400).json({ error: 'Email et mot de passe requis.' })
 
   // Admin login — checked first, before DB lookup
-  if (email === ADMIN_EMAIL) {
-    const isValid = password === ADMIN_PASSWORD
+  if (email === ADMIN_EMAIL && ADMIN_HASH) {
+    const isValid = await bcrypt.compare(password, ADMIN_HASH)
     if (!isValid) return res.status(401).json({ error: 'Email ou mot de passe incorrect.' })
     const token = makeToken({ sub: 'admin', role: 'admin' })
     return res.json({ token, user: { id: 'admin', email: ADMIN_EMAIL, type: 'admin' } })
