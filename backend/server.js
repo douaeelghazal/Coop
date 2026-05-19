@@ -6,6 +6,7 @@ import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
 import { config } from 'dotenv'
 import authRouter from './routes/auth.js'
+import rateLimit from 'express-rate-limit'
 
 const __dir = dirname(fileURLToPath(import.meta.url))
 config({ path: join(__dir, '..', '.env') })
@@ -236,6 +237,26 @@ const app = express()
 app.use(cors())
 app.use(express.json({ limit: '50mb' }))
 
+const aiLimiter = rateLimit({
+  windowMs: 60_000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de requêtes. Réessayez dans une minute.' },
+  skip: () => process.env.NODE_ENV === 'test',
+})
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60_000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de tentatives. Réessayez dans 15 minutes.' },
+  skip: () => process.env.NODE_ENV === 'test',
+})
+
+app.use('/api/auth/login', authLimiter)
+app.use('/api/auth/register', authLimiter)
 app.use('/api/auth', authRouter)
 
 // GET /api/status
@@ -244,8 +265,15 @@ app.get('/api/status', (_req, res) => {
 })
 
 // POST /api/analyze — analyse produit avec Gemini
-app.post('/api/analyze', async (req, res) => {
+app.post('/api/analyze', aiLimiter, async (req, res) => {
   const { imageBase64, imageMimeType, audioBase64, audioMimeType } = req.body
+
+  if (!imageBase64 && !audioBase64)
+    return res.status(400).json({ error: 'Au moins une image ou un audio est requis.' })
+  if (imageBase64 && typeof imageBase64 !== 'string')
+    return res.status(400).json({ error: 'imageBase64 doit être une chaîne base64.' })
+  if (audioBase64 && typeof audioBase64 !== 'string')
+    return res.status(400).json({ error: 'audioBase64 doit être une chaîne base64.' })
 
   if (!genAI) {
     await sleep(3400)
@@ -273,8 +301,10 @@ app.post('/api/analyze', async (req, res) => {
 })
 
 // POST /api/transcribe-darija — transcription Darija avec Gemini
-app.post('/api/transcribe-darija', async (req, res) => {
+app.post('/api/transcribe-darija', aiLimiter, async (req, res) => {
   const { audioBase64, audioMimeType } = req.body
+  if (!audioBase64 || typeof audioBase64 !== 'string')
+    return res.status(400).json({ error: 'audioBase64 est requis et doit être une chaîne base64.' })
   if (!genAI) return res.json({ text: null })
 
   try {
@@ -291,8 +321,10 @@ app.post('/api/transcribe-darija', async (req, res) => {
 })
 
 // POST /api/whisper — transcription audio via HuggingFace Whisper
-app.post('/api/whisper', async (req, res) => {
+app.post('/api/whisper', aiLimiter, async (req, res) => {
   const { audioBase64, mimeType } = req.body
+  if (!audioBase64 || typeof audioBase64 !== 'string')
+    return res.status(400).json({ error: 'audioBase64 est requis et doit être une chaîne base64.' })
   if (!hasHF) return res.json({ text: null })
 
   const bytes = Uint8Array.from(atob(cleanBase64(audioBase64)), (c) => c.charCodeAt(0))
@@ -325,8 +357,12 @@ app.post('/api/whisper', async (req, res) => {
 })
 
 // POST /api/enhance-image — pipeline Stability AI 5 étapes
-app.post('/api/enhance-image', async (req, res) => {
+app.post('/api/enhance-image', aiLimiter, async (req, res) => {
   const { base64, mimeType } = req.body
+  if (!base64 || typeof base64 !== 'string')
+    return res.status(400).json({ error: 'base64 est requis et doit être une chaîne.' })
+  if (!mimeType || typeof mimeType !== 'string')
+    return res.status(400).json({ error: 'mimeType est requis.' })
   if (!hasStability) return res.json(null)
 
   try {
@@ -374,9 +410,13 @@ app.post('/api/enhance-image', async (req, res) => {
 
 // ── Démarrage ─────────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 3001
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`\n🌿 SawtCoop backend  →  http://localhost:${PORT}`)
-  console.log(`   Gemini    : ${hasGemini    ? '✓' : '✗ (mode démo)'}`)
-  console.log(`   HF Whisper: ${hasHF        ? '✓' : '✗'}`)
-  console.log(`   Stability : ${hasStability ? '✓' : '✗'}\n`)
-})
+if (process.env.NODE_ENV !== 'test') {
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`\n🌿 SawtCoop backend  →  http://localhost:${PORT}`)
+    console.log(`   Gemini    : ${hasGemini    ? '✓' : '✗ (mode démo)'}`)
+    console.log(`   HF Whisper: ${hasHF        ? '✓' : '✗'}`)
+    console.log(`   Stability : ${hasStability ? '✓' : '✗'}\n`)
+  })
+}
+
+export default app
